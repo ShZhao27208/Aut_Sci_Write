@@ -12,7 +12,7 @@ dependencies = []
 
 [project.optional-dependencies]
 paper = [
-    "sci-figure>=2.0.0",
+    "sci-figure>=3.0.0",
 ]
 dev = [
     "pytest>=7.0",

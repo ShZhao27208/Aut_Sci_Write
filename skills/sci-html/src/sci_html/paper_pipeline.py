@@ -94,26 +94,24 @@ def extract_paper_figures(
     dpi: int = 300,
     max_figures: int = 6,
 ) -> list[dict[str, Any]]:
-    """Extract detected figures using the installed sci-figure package (v2)."""
-    from sci_figure.figure_extractor import FigureExtractor
-    from sci_figure.image_processor import ImageProcessor
+    """Extract captioned figures with the installed sci-figure package."""
+    from sci_figure.extractor import FigureExtractor
 
     output = Path(output_dir)
     output.mkdir(parents=True, exist_ok=True)
 
-    with FigureExtractor(str(pdf_path), dpi=dpi) as extractor:
-        figures = extractor.detect_all()
-        processor = ImageProcessor(output_dir=str(output), fmt="png")
+    with FigureExtractor(pdf_path) as extractor:
         manifest: list[dict[str, Any]] = []
-        for fig in figures[:max_figures]:
-            image_path = processor.save_figure(fig["image"], fig["number"])
+        for fig in extractor.detect()[:max_figures]:
+            data, _ = extractor.render(fig, dpi=dpi)
+            image_path = output / f"figure_{fig.number}.png"
+            image_path.write_bytes(data)
             manifest.append({
-                "number": fig.get("number"),
-                "page": fig.get("page"),
-                "caption": fig.get("caption_text", ""),
-                "image_path": image_path,
-                "figure_type": fig.get("figure_type", "figure"),
-                "sublabels": fig.get("sublabels", []),
+                "number": fig.number,
+                "page": fig.page + 1,
+                "caption": fig.caption,
+                "image_path": str(image_path),
+                "sublabels": fig.sublabels,
             })
         return manifest
 
