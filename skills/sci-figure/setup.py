@@ -5,8 +5,8 @@ with open('README.md', 'r', encoding='utf-8') as fh:
 
 setup(
     name='sci-figure',
-    version='2.0.0',
-    description='Scientific figure extractor for academic PDF papers — three-engine fusion',
+    version='3.0.0',
+    description='Scientific figure extractor for academic PDFs using DocLayout-YOLO layout detection',
     long_description=long_description,
     long_description_content_type='text/markdown',
     author='ShClaw',
@@ -15,16 +15,13 @@ setup(
     packages=find_packages(),
     python_requires='>=3.10',
     install_requires=[
-        'pdfplumber>=0.10.0',
         'PyMuPDF>=1.24.0',
-        'opencv-python>=4.9.0',
-        'Pillow>=10.0.0',
-        'pytesseract>=0.3.10',
+        'onnxruntime>=1.15.0',
         'numpy>=1.24.0',
+        'Pillow>=10.0.0',
     ],
-    extras_require={
-        'ocr': ['easyocr>=1.7.0'],
-    },
+    package_data={'sci_figure': ['models/*.onnx']},
+    include_package_data=True,
     entry_points={
         'console_scripts': [
             'sh-sci-fig=sci_figure.cli:main',

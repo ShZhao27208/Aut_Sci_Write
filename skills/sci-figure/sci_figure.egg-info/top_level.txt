@@ -1,2 +1,0 @@
-sci_figure
-tests

@@ -1,3 +1,3 @@
-"""sci-figure v2.0 — Scientific Figure Extractor with CV-based detection."""
+"""sci-figure: extract figures from academic PDFs with DocLayout-YOLO layout detection."""
 
-__version__ = "2.0.0"
+__version__ = "3.0.0"

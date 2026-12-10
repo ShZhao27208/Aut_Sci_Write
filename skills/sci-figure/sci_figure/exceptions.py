@@ -1,4 +1,6 @@
-"""Custom exceptions for sci-figure v2."""
+"""Custom exceptions for sci-figure."""
+
+from __future__ import annotations
 
 
 class SciFigureError(Exception):
@@ -29,7 +31,7 @@ class PDFEncryptedError(PDFError):
 
 
 class FigureNotFoundError(SciFigureError):
-    def __init__(self, figure_num: int, available: list = None):
+    def __init__(self, figure_num: str, available: list | None = None):
         self.figure_num = figure_num
         self.available = available or []
         avail_str = (
@@ -40,7 +42,7 @@ class FigureNotFoundError(SciFigureError):
 
 
 class SubfigureNotFoundError(SciFigureError):
-    def __init__(self, figure_num: int, sublabel: str, available: list = None):
+    def __init__(self, figure_num: str, sublabel: str, available: list | None = None):
         self.figure_num = figure_num
         self.sublabel = sublabel
         self.available = available or []
