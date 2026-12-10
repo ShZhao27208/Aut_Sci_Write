@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "sci-html"
 version = "0.1.0"
 description = "Generate academic presentation-style HTML slide decks."
-license = {text = "MIT"}
+license = {text = "AGPL-3.0-or-later"}
 requires-python = ">=3.10"
 dependencies = []
 

@@ -2,8 +2,8 @@
 name: sci-html
 description: Generate academic presentation-style HTML slide decks and browser reports from PDFs, structured text, Markdown, paper summaries, outlines, or research notes. Use whenever the user wants to convert a scientific paper PDF directly into an interactive HTML report, clickable web presentation, shareable browser deck, or PPT-like HTML output with figures, structured insights, section pages, and offline deck-directory output. In the Aut_Sci_Write suite, choose this skill when the user wants HTML/web output; choose sci-ppt when they explicitly need a .pptx file.
 author: Shuo Zhao
-license: MIT
-copyright: Copyright (c) 2026 Shuo Zhao. All rights reserved.
+license: AGPL-3.0-or-later
+copyright: Copyright (c) 2026 Shuo Zhao.
 triggers:
   - html slides
   - HTML report
@@ -63,7 +63,7 @@ python skills/sci-html/scripts/generate_html_deck.py paper paper.pdf -o skills/s
 
 This writes `structured_insights.json`, `figure_manifest.json`, extracted files under `figures/`, a generated `{paper-stem}-deck.md`, and the final `index.html`.
 
-The PDF workflow uses bundled integrations copied from `sci-extract` and `sci-figure`. It requires `PyMuPDF`, `pdfplumber`, `numpy`, `opencv-python`, `Pillow`, and `pytesseract`; Tesseract OCR is optional and only affects subfigure OCR.
+The PDF workflow uses a bundled copy of the `sci-extract` insight extractor and the installed `sci-figure` package for figures. It requires `PyMuPDF`, `pdfplumber`, `numpy`, `Pillow`, and `onnxruntime` (via `pip install -e skills/sci-figure`).
 
 The integrated `sci-extract` logic detects original research versus review literature. Original research decks emphasize problem, method, results, innovation, applications, and limits. Review, survey, systematic review, scoping review, and meta-analysis decks emphasize scope, taxonomy, evidence base, consensus, controversies, evidence quality, research gaps, future directions, and important figures or tables. Use `--paper-type auto|research|review` when the user wants to override automatic routing.
 

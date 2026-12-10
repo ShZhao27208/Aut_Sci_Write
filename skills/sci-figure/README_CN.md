@@ -1,172 +1,62 @@
-﻿# Sh_Sci_Fig 使用指南
+# sci-figure 使用指南
 
-## 简介
+从学术论文 PDF 中提取高分辨率图片。
 
-Sh_Sci_Fig 是一个用于从学术 PDF 论文中精准提取图表和子图的工具。它能够自动识别图号、分割组合图中的各个子图，并以高质量 PNG 格式输出。
-
-## 功能特性
-
-- **自动图表检测** — 定位 Figure N / 图 N 等图号标题，自动确定图表边界
-- **子图分割** — 将组合图分割成单个面板 (a), (b), (c)... 使用白空间分析 + OCR
-- **高质量输出** — 可配置分辨率渲染（默认 600 DPI），适合论文发表
-- **智能降级** — OCR 失败时自动降级到基于标题的网格分割
+> **许可说明**：sci-figure 使用 AGPL-3.0-or-later 许可。它依赖 AGPL 许可的 [PyMuPDF](https://pymupdf.readthedocs.io/)，并内置了来自 [zotero-figure](https://github.com/MuiseDestiny/zotero-figure)（AGPL-3.0-or-later）的 DocLayout-YOLO 模型。
 
 ## 安装
 
-### 前置要求
+```bash
+pip install -e .
+```
 
-- Python 3.9+
-- [Tesseract OCR](https://github.com/tesseract-ocr/tesseract)
-  - Windows: winget install UB-Mannheim.TesseractOCR
-  - Linux: pt install tesseract-ocr
-  - macOS: rew install tesseract
-
-### 安装步骤
-
-`ash
-git clone https://github.com/xssjqx/Sh_Sci_Fig.git
-cd Sh_Sci_Fig
-pip install -r requirements.txt
-`
-
-## 快速开始
-
-### 提取指定图表
-
-`ash
-python scripts/extract_figure.py paper.pdf -f 3
-`
-
-输出: igure_3.png
-
-### 提取子图
-
-`ash
-python scripts/extract_figure.py paper.pdf -f 2 -s c
-`
-
-输出: igure_2c.png（只提取图 2 的 c 部分）
-
-### 列出所有可用图表
-
-`ash
-python scripts/extract_figure.py paper.pdf --list
-`
-
-输出:
-`
-Available figures: 1, 2a, 2b, 2c, 3, 4a, 4b, 5
-`
-
-### 提取所有图表
-
-`ash
-python scripts/extract_figure.py paper.pdf --all -o ./output/
-`
-
-输出: igure_1.png, igure_2a.png, igure_2b.png, ...
-
-### 自定义分辨率和格式
-
-`ash
-python scripts/extract_figure.py paper.pdf -f 2 -s c -o ./output/ -d 300 --format jpg
-`
-
-## 命令行选项
-
-| 选项 | 简写 | 说明 | 默认值 |
-|------|------|------|--------|
-| <input> | | PDF 文件路径 | 必需 |
-| --figure | -f | 要提取的图号（1, 2, 3...） | 必需* |
-| --subfigure | -s | 子图标签（a, b, c...） | 无 |
-| --output | -o | 输出目录 | 当前目录 |
-| --dpi | -d | 输出分辨率 | 600 |
-| --list | -l | 列出所有可用图表 | |
-| --all | | 提取所有图表 | |
-| --format | | 输出格式（png 或 jpg） | png |
-| --quiet | -q | 抑制信息输出 | |
-
-*除非使用 --list 或 --all
-
-## 输出文件命名
-
-| 模式 | 文件名 |
-|------|--------|
-| 完整图表 | igure_3.png |
-| 子图 | igure_3c.png |
+安装后可使用 `sh-sci-fig` 命令。DocLayout-YOLO 版面模型（19 MB ONNX）已随包内置，无需下载，也不需要 OCR。
 
 ## 工作原理
 
-1. **文本提取** — 使用 pdfplumber 从每一页提取所有文本及其坐标
-2. **图号检测** — 正则表达式匹配 Fig. N / Figure N 等模式定位图号
-3. **边界计算** — 分析文本间隙确定图表区域
-4. **页面渲染** — PyMuPDF 以高 DPI 渲染页面，然后裁剪图表区域
-5. **子图分割** — 白空间投影分析找到网格结构；OCR + 标签识别分配面板标识符
+1. 每页渲染为 640 像素，交给内置的 DocLayout-YOLO 模型检测图片区域（模型和阈值与 zotero-figure 相同）。
+2. 题注直接从 PDF 文字层读取，不用 OCR。只有以 `Fig. N` / `Figure N` / `图 N` 开头、且与正文有区别（加粗、字号更小或带 `|` `:` `.` 分隔符）的文本块才算题注，所以 "Figure 5 shows ..." 这类正文句子不会被误判。
+3. 每个图片区域与其下方最近的题注配对；侧边题注（Nature 版式）则与顶端对齐的题注配对。共用一个题注的多个区域合并为一张图。
+4. 裁剪框会补上模型框切掉的坐标轴标签和子图字母，不会压到自己的题注，然后按指定 DPI 从 PDF 矢量内容渲染，并去掉白边和期刊分隔线。
 
-## 常见问题
+## 用法
 
-### Q: 为什么提取的图表质量不好？
+```bash
+sh-sci-fig <input.pdf> (--list | --all | -f N) [选项]
+```
 
-**A:** 尝试调整 DPI：
-`ash
-python scripts/extract_figure.py paper.pdf -f 2 -d 1200
-`
+| 选项 | 简写 | 说明 | 默认值 |
+|------|------|------|--------|
+| `<input>` | | PDF 文件路径 | 必填 |
+| `--list` | `-l` | 列出检测到的图片、页码和题注 | |
+| `--all` | | 提取全部图片 | |
+| `--figure` | `-f` | 按编号提取一张图（`3`、`S2`） | |
+| `--subfigure` | `-s` | `-f` 所指图片的子图字母（检测到子图时可用） | 整张图 |
+| `--output` | `-o` | 输出目录 | `.` |
+| `--dpi` | `-d` | 渲染分辨率 | 600 |
+| `--format` | | `png` 或 `jpg` | png |
+| `--json` | | 以 JSON 输出结果（编号、页码、坐标、题注、文件） | |
+| `--quiet` | `-q` | 不输出进度信息 | |
 
-DPI 越高质量越好，但文件也会更大。推荐值：
-- 屏幕查看: 300 DPI
-- 论文发表: 600-1200 DPI
+## 示例
 
-### Q: 子图分割失败怎么办？
+```bash
+sh-sci-fig paper.pdf --list
+sh-sci-fig paper.pdf --all -o ./figures
+sh-sci-fig paper.pdf -f 3 -d 300
+```
 
-**A:** 如果 OCR 识别失败，工具会自动返回整个图表区域。可以：
-1. 检查 Tesseract 是否正确安装
-2. 尝试手动指定子图（如果支持）
-3. 使用 --quiet 查看详细错误日志
-
-### Q: 支持扫描版 PDF 吗？
-
-**A:** 目前优先支持矢量版 PDF。扫描版 PDF 可能因为 OCR 准确率问题导致识别失败。
-
-### Q: 如何批量处理多个 PDF？
-
-**A:** 使用 shell 脚本：
-`ash
-for pdf in *.pdf; do
-    python scripts/extract_figure.py   --all -o ./output/
-done
-`
+输出文件名为 `figure_<编号>.png`（子图为 `figure_3c.png`）。同一编号出现两次（续图）时，第二张加 `_2` 后缀。
 
 ## 错误处理
 
-| 场景 | 行为 |
-|------|------|
-| PDF 不存在 | 清晰的错误提示和文件路径 |
-| PDF 加密 | 错误提示建议使用解密版本 |
-| 图号不存在 | 错误提示并列出所有可用图号 |
-| OCR 失败 | 自动降级到网格分割 |
-| 子图分割失败 | 返回整个图表区域并显示警告 |
-
-## 依赖库
-
-| 库 | 用途 |
-|----|------|
-| [pdfplumber](https://github.com/jsvine/pdfplumber) | 文本 + 坐标提取 |
-| [PyMuPDF (fitz)](https://pymupdf.readthedocs.io/) | PDF → 高质量图像渲染 |
-| [opencv-python](https://opencv.org/) | 边界检测、轮廓分析 |
-| [Pillow](https://pillow.readthedocs.io/) | 图像格式转换 |
-| [pytesseract](https://github.com/madmaze/pytesseract) | OCR 子图标签识别 |
-| [NumPy](https://numpy.org/) | 数组操作 |
+| 情况 | 处理方式 |
+|------|----------|
+| 找不到指定编号 | 退出码 1，并列出检测到的编号 |
+| 有题注但没检测到图片区域 | `--list` 中会标出，不做猜测 |
+| 没有文字层的扫描版 PDF | 找不到题注，不返回图片 |
+| 加密 PDF | 退出码 1 并报错 |
 
 ## 许可证
 
-AGPL-3.0-or-later — 详见 [LICENSE](LICENSE)
-
-**注意**: 本项目使用 PyMuPDF (fitz)，其许可证为 AGPL v3。因此整个项目也必须采用 AGPL v3 或更高版本。
-
-## 贡献
-
-欢迎提交 Issue 和 Pull Request！
-
-## 联系方式
-
-如有问题或建议，请在 [GitHub Issues](https://github.com/xssjqx/Sh_Sci_Fig/issues) 中提出。
+AGPL-3.0-or-later，与 Aut_Sci_Write 其余部分相同。见 [LICENSE](LICENSE) 和仓库根目录的 `NOTICE`（第三方组件说明）。

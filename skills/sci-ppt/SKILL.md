@@ -1,9 +1,9 @@
 ---
 name: sci-ppt
-description: Generate professional academic PowerPoint (PPTX) presentations from paper PDFs, structured outlines, or plain text. Use for thesis defense, seminar reports, literature presentations, and graduate school applications. Supports automatic figure extraction, LaTeX formula rendering, and bilingual (Chinese/English) layouts.
-author: Shuo Zhao         
-license: MIT
-copyright: © 2026 Shuo Zhao. All rights reserved.   
+description: Builds academic PowerPoint decks (paper talks, journal clubs, seminar and defense slides) as editable PPTX. You read the paper and write a JSON deck spec that sets each slide's content and free layout; the tool measures every text block with real font metrics, places figures extracted from the PDF by sci-figure, and rejects any slide where content overflows or overlaps. Use when the user asks to make a PPT or slides from a paper or notes.
+author: Shuo Zhao
+license: AGPL-3.0-or-later
+copyright: © 2026 Shuo Zhao
 triggers:
   - 生成PPT
   - 做PPT
@@ -13,77 +13,66 @@ triggers:
   - 汇报
   - 论文转PPT
   - 答辩PPT
-  - 开题报告
   - 组会汇报
-  - 推免汇报
+  - 文献汇报
   - 学术汇报
   - make presentation
   - create slides
   - paper to ppt
 ---
 
-# Sci-PPT —  Academic Auto-PPT Agent
+# Sci-PPT
 
-A specialized tool for generating professional academic presentations directly from paper content or structured outlines.
+You decide what every slide says and how it is laid out. The tool only measures, places, checks,
+and writes the PPTX. There are no page templates: every slide is a tree of `row` / `column`
+boxes holding text, figures, stats, tables and formulas, arranged however the content needs.
 
-## Core Behavioral Rules (The 12 Laws)
+## Install
 
-1. **Format**: Use `1. Title` for chapters and `- Point` for bullets.
-2. **Markdown**: 🚫 DO NOT use `##` for slide titles; it is not recognized by the parser.
-3. **Innovation**: Identify the core innovation of the paper and highlight it in **Red**.
-4. **Imagery**: Use HD extraction (600 DPI) for figures; minimum width >= 300px.
-5. **No Scrapping**: 🚫 PROHIBITED to scrap low-quality bitmaps from PDF streams.
-6. **Formulas**: Render LaTeX formulas as high-quality transparent PNGs.
-7. **Transparency**: All generated formula/media assets must have transparent backgrounds.
-8. **Feedback**: Inform the user if an operation (like PDF parsing) will take >10 seconds.
-9. **Final Output**: 🚫 DO NOT output intermediate Markdown; generate and provide the `.pptx` directly.
-10. **Colors**: Use `#1E3A5F` (Primary Blue) and `#EE0000` (Highlight Red).
-11. **Layout**: Ensure zero text-overflow or figure-text overlap.
-12. **Professionalism**: Keep communication brief and technical; skip AI pleasantries.
-
-## Usage
-
-### Simple Text Input
-```python
-from aut_sci_ppt import create_ppt
-
-create_ppt("""
-主题：[Title]
-申请人：[Name]
-1. [Section Title]
-- [Content]
-""", "output.pptx")
+```bash
+pip install -e ${SKILL_DIR}/../sci-figure
+pip install -e ${SKILL_DIR}
 ```
 
-### PDF to PPT (Academic Workflow)
-```python
-from aut_sci_ppt import auto_generate_ppt
+`preview` additionally needs LibreOffice (`soffice`) and `pdftoppm`.
 
-output = auto_generate_ppt("paper.pdf", author="张三", advisor="李教授")
-```
+## Workflow
 
-## API keys
-- No API key is required for the PDF-to-PPT workflow. Extracted content stays in the paper's original language.
-- Network access is still required for LaTeX formula rendering (via codecogs.com).
+1. **Read the source.** Read the paper (or the user's notes) fully. Decide the audience and length
+   with the user if unclear; 6-12 slides suits a paper talk.
+2. **List figures.** `aut-sci-ppt figures paper.pdf` prints every figure number and caption that
+   can be used as `{"type": "figure", "ref": "3"}`.
+3. **Read `references/layout-guide.md`** for the canvas, node types, text roles and size ranges.
+4. **Write `deck.json`.** One claim per slide, stated in the title. Short bullets in the
+   presenter's language, numbers with units, no copied paragraphs. Arrange each slide for its
+   content: a large figure with 2-4 bullets, a row of headline `stat`s, two columns for a
+   comparison, a table only for real tabular data.
+5. **Check:** `aut-sci-ppt check deck.json`. Every error names the node and the shortfall
+   ("needs 3.10 in, has 2.40 in"). Fix it by shortening, splitting, re-weighting, or moving
+   content; do not pin tiny font sizes. Treat warnings about empty space as defects too.
+6. **Build:** `aut-sci-ppt build deck.json -o talk.pptx`. Errors block the build.
+7. **Look:** `aut-sci-ppt preview talk.pptx` renders PNGs. View them and revise anything that
+   looks crowded, empty or unbalanced. The checks catch overflow, not weak design.
 
+## Rules
 
+- Content comes from the source; do not invent results or numbers. Put the section, figure or
+  table a slide draws on in its `source` field.
+- Use `**…**` emphasis sparingly (it renders in red); one or two per slide at most.
+- No arrows, emoji or decorative symbols in text. Bullets are rendered by the tool.
+- Write the title as the slide's takeaway, at most about 30 Chinese characters.
+- Prefer moving content to a new slide over shrinking it.
 
+## Commands
 
+| command | does |
+|---|---|
+| `aut-sci-ppt figures <pdf> [--json]` | list figure refs and captions (extracts via sci-figure, cached) |
+| `aut-sci-ppt check <deck.json> [--json]` | lay out and report errors/warnings; writes nothing |
+| `aut-sci-ppt build <deck.json> -o <out.pptx> [--force] [--json]` | lay out, check, write PPTX |
+| `aut-sci-ppt preview <out.pptx> [-o dir] [--dpi 60]` | render slides to PNG |
+| `aut-sci-ppt schema` | print the full deck JSON schema |
 
----
+## License
 
-## © License & Copyright
-
-**Aut_Sci_Write** — Autonomous Scientific Writer
-
-- **Author**: Shuo Zhao
-- **License**: MIT License
-- **Copyright**: © 2026 Shuo Zhao. All rights reserved.
-- **Original Work**: This is an original work created by the author. No reproduction, redistribution, or commercial use without explicit permission.
-  **Permission is hereby granted**, free of charge, to any person obtaining a copy of this software... (**See the LICENSE file in the root directory for the full MIT terms.**)
-
----
-
-*This skill is part of the Aut_Sci_Write suite. For full license terms, see the [LICENSE](../LICENSE) file in the project root.*
----
-
+AGPL-3.0-or-later. See the repository root `LICENSE` and `NOTICE`.

@@ -1,51 +1,30 @@
-# Aut_Sci_PPt
+# aut-sci-ppt
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-
-**Aut_Sci_PPt** is an automated agent designed to convert academic papers (PDF) or structured text into professional, presentation-ready PowerPoint files (.pptx). It is specifically optimized for graduate defense, academic seminars, and research proposals.
-
-## ✨ Key Features
-
-- 📄 **PDF Extraction**: Intelligent parsing of academic papers using PyMuPDF.
-- 📐 **Smart Layout**: Automatic typography engine that prevents overflow and maintains white space.
-- ➗ **LaTeX Support**: Renders complex formulas as high-definition transparent PNGs.
-- 🖼️ **HD Figures**: Extracts and embeds figures with high DPI for clarity.
-- 🎨 **Academic Theme**: Built-in professional theme following common university standards (Deep Blue & Accent Red).
-
-## 🚀 Quick Start
-
-### Installation
+Academic slide decks as editable PPTX, built from a JSON deck spec that an agent (or a person)
+writes. Each slide is a free layout tree; the engine measures text with real font metrics,
+places figures extracted from the source PDF by `sci-figure`, and refuses to write a slide whose
+content overflows or overlaps.
 
 ```bash
-pip install python-pptx pyyaml pymupdf Pillow
+pip install -e ../sci-figure
+pip install -e .
+aut-sci-ppt figures paper.pdf
+aut-sci-ppt check deck.json
+aut-sci-ppt build deck.json -o talk.pptx
+aut-sci-ppt preview talk.pptx
 ```
 
-### Basic Usage
+See `SKILL.md` for the workflow and `references/layout-guide.md` for the spec format.
 
-```python
-from aut_sci_ppt import PPTAgent
+## Layout
 
-agent = PPTAgent()
-user_input = """
-主题：材料学科研究生汇报
-申请人：dd
-1. 教育背景
-- dd
-- 绩点: 3.57/4.0
-"""
-agent.generate(user_input, "presentation.pptx")
-```
+- `src/aut_sci_ppt/spec.py` — deck spec (Pydantic models)
+- `engine.py` — places the node tree, reports overflow with needed vs. available space
+- `measure.py`, `textfit.py` — font metrics, line breaking, size fitting
+- `chrome.py` — title band, footer, page number
+- `checks.py` — bounds, overlap, coverage and empty-band checks
+- `render.py` — native PPTX text, bullets, tables, images
+- `assets.py` — figure refs via sci-figure, formulas via matplotlib mathtext
+- `main.py` — CLI
 
-## 📜 Repository Structure
-
-- `src/aut_sci_ppt/`: Core source code.
-- `SKILL.md`: Claude Code skill manifest and behavioral rules.
-- `requirements.txt`: Project dependencies.
-- `LICENSE`: MIT License.
-
-## 🤝 Contributing
-
-This project is open-sourced to help students and researchers. Feel free to submit issues or pull requests to improve the layout engine and parsing accuracy.
-
----
-© 2026 Aut_Sci_PPT
+License: AGPL-3.0-or-later. See the repository root `LICENSE` and `NOTICE`.

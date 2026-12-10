@@ -165,4 +165,4 @@ To access non-OA Elsevier articles:
 
 ## License
 
-MIT. See [LICENSE](../LICENSE).
+AGPL-3.0-or-later. See [LICENSE](../../LICENSE) and [NOTICE](../../NOTICE). The Heilmeier analysis framework is contributed by Zhiyao Zhang.

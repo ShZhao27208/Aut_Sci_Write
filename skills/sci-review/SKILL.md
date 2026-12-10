@@ -2,8 +2,8 @@
 name: sci-review
 description: Specialized workflows for drafting, refining, and responding to academic literature reviews and peer review feedback. Use this skill for literature review outlines, research-gap synthesis, reviewer rebuttals, response letters, and academic writing tone repair.
 author: Shuo Zhao
-license: MIT
-copyright: Copyright 2026 Shuo Zhao. All rights reserved.
+license: AGPL-3.0-or-later
+copyright: Copyright 2026 Shuo Zhao.
 triggers:
   - literature review
   - respond to reviewers

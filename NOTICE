@@ -1,0 +1,33 @@
+Aut_Sci_Write
+Copyright (C) 2026 Shuo Zhao
+
+This program is free software: you can redistribute it and/or modify it
+under the terms of the GNU Affero General Public License as published by the
+Free Software Foundation, either version 3 of the License, or (at your option)
+any later version. See the LICENSE file for the full text.
+
+This program is distributed in the hope that it will be useful, but WITHOUT
+ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for more
+details.
+
+Contributors
+------------
+- Shuo Zhao: all skills except as noted below.
+- Zhiyao Zhang: the Heilmeier analysis framework in skills/sci-extract
+  (copyright (C) 2026 Zhiyao Zhang).
+
+Releases up to and including v1.8.x were published under the MIT License.
+Copies obtained under those releases keep the MIT terms.
+
+Third-party components
+----------------------
+- skills/sci-figure/sci_figure/models/doclayout-yolo-docstructbench-q8-6c25a56c.onnx
+  DocLayout-YOLO (DocStructBench) layout model, INT8-quantized ONNX export,
+  redistributed from zotero-figure (https://github.com/MuiseDestiny/zotero-figure),
+  which is licensed under AGPL-3.0-or-later. The figure/caption pairing in
+  skills/sci-figure/sci_figure/extractor.py follows zotero-figure's approach.
+  DocLayout-YOLO: https://github.com/opendatalab/DocLayout-YOLO
+
+- PyMuPDF (https://pymupdf.readthedocs.io/), licensed under AGPL-3.0, is a
+  runtime dependency of sci-figure, sci-extract, sci-html and sci-ppt.

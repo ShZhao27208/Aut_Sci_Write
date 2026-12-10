@@ -3,8 +3,8 @@ name: sci-extract
 description: Read an academic paper end to end and extract professional research insights, figures, metadata, and critique. Use this skill whenever the user shares a scientific paper, review paper, survey paper, systematic review, meta-analysis, scoping review, arXiv link, DOI, PDF, or pasted paper text and asks to read, summarize, analyze, extract, digest, review, critique, or explain it. For original research papers, produce a modified Heilmeier analysis. For review literature, produce a field-map extraction covering scope, taxonomy, evidence quality, consensus, controversies, gaps, and future directions. Do NOT use this skill for non-academic articles, blog posts, or news.
 author: Shuo Zhao         
 contributor: Zhiyao Zhang
-license: MIT
-copyright: © 2026 Shuo Zhao. © 2026 Zhiyao Zhang. All rights reserved.
+license: AGPL-3.0-or-later
+copyright: © 2026 Shuo Zhao. © 2026 Zhiyao Zhang.
 triggers:
   - 提取论文
   - 分析论文
@@ -315,43 +315,12 @@ bounded concurrency, and publisher APIs are called only when routing signals mat
 
 ---
 
-## © License & Copyright
+## License & Authors
 
-### Authors & Contributions
+| Author | Contribution |
+| --- | --- |
+| **Shuo Zhao** | Core extraction engine, paper harvester, figure and metadata extraction |
+| **Zhiyao Zhang** | Heilmeier analysis framework (7-question catechism) |
 
-| Author           | Contribution                                                 | Copyright           |
-| ---------------- | ------------------------------------------------------------ | ------------------- |
-| **Shuo Zhao**    | Core extraction engine (features, figure detection, metadata parsing) | © 2026 Shuo Zhao    |
-| **Zhiyao Zhang** | Heilmeier Analysis module (7-question catechism framework)   | © 2026 Zhiyao Zhang |
-
-### License
-
-**MIT License** — see [LICENSE](../LICENSE) file in the project root.
-
-Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-
-### Copyright Notice
-
-```
-Copyright (c) 2026 Shuo Zhao. All rights reserved.
-Copyright (c) 2026 Zhiyao Zhang. All rights reserved.
-
-This work includes contributions from both authors under MIT license.
-- Core extraction module: Copyright (c) 2026 Shuo Zhao
-- Heilmeier analysis module: Copyright (c) 2026 Zhiyao Zhang
-```
-
-### Original Work Declaration
-
-This is an original collaborative work created by the authors. No reproduction, redistribution, or commercial use without explicit permission from both authors.
-
-**Permission is hereby granted**, free of charge, to any person obtaining a copy of this software... (**See the LICENSE file in the root directory for the full MIT terms.**)
-
----
-
-*This skill is part of the Aut_Sci_Write suite. For full license terms, see the [LICENSE](../LICENSE) file in the project root.*
----
+Copyright (C) 2026 Shuo Zhao. The Heilmeier analysis framework is copyright (C) 2026 Zhiyao Zhang.
+Licensed under AGPL-3.0-or-later. See the repository root `LICENSE` and `NOTICE`.

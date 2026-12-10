@@ -5,8 +5,8 @@ description: >
   arXiv、Unpaywall、Semantic Scholar、PubMed Central、知网(CNKI)。
   自动根据 DOI 前缀路由到对应数据源，未知 DOI 自动尝试 Unpaywall → Semantic Scholar。
 author: Shuo Zhao
-license: MIT
-copyright: © 2026 Shuo Zhao. All rights reserved.
+license: AGPL-3.0-or-later
+copyright: © 2026 Shuo Zhao.
 triggers:
   - 下载论文
   - 下载文献
@@ -137,10 +137,6 @@ python skills/sci-download/cnki_download.py status
 requests, pycryptodome, beautifulsoup4
 ```
 
----
-## © License & Copyright
-**Aut_Sci_Write** — Autonomous Scientific Writer
+## License
 
-- **Author**: Shuo Zhao
-- **License**: MIT License
-- **Copyright**: © 2026 Shuo Zhao. All rights reserved.
+Aut_Sci_Write is licensed under AGPL-3.0-or-later. See the repository root `LICENSE` and `NOTICE`.

@@ -8,8 +8,8 @@ description: >
   to polish, proofread, humanize, reduce AI rate, improve writing quality, or
   prepare a paper for submission.
 author: Shuo Zhao
-license: MIT
-copyright: © 2026 Shuo Zhao. All rights reserved.
+license: AGPL-3.0-or-later
+copyright: © 2026 Shuo Zhao.
 triggers:
   - 润色论文
   - polish paper
@@ -235,8 +235,6 @@ This replaces generic de-AI rewrites with author-specific style matching.
 
 ---
 
-## © License
+## License
 
-MIT License — © 2026 Shuo Zhao. All rights reserved.
-
-This skill is part of the Aut_Sci_Write suite.
+Aut_Sci_Write is licensed under AGPL-3.0-or-later. See the repository root `LICENSE` and `NOTICE`.

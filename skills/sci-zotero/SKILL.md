@@ -2,8 +2,8 @@
 name: sci-zotero
 description: Interact with your Zotero library to sync references, add citations by DOI/ISBN/PMID, and manage PDFs. Triggers on Zotero-related requests.
 author: Shuo Zhao         
-license: MIT
-copyright: © 2026 Shuo Zhao. All rights reserved.  
+license: AGPL-3.0-or-later
+copyright: © 2026 Shuo Zhao.
 triggers:
   - Zotero
   - zotero
@@ -38,18 +38,6 @@ This skill wraps the local `zotero.py` CLI located in the same skill directory.
 - `add-isbn [ISBN]`: Add an item by ISBN.
 - `fetch-pdfs`: Automatically find and attach open-access PDFs.
 
+## License
 
-
----
-## © License & Copyright
-**Aut_Sci_Write** — Autonomous Scientific Writer
-
-- **Author**: Shuo Zhao
-- **License**: MIT License
-- **Copyright**: © 2026 Shuo Zhao. All rights reserved.
-- **Original Work**: This is an original work created by the author. No reproduction, redistribution, or commercial use without explicit permission.
-  **Permission is hereby granted**, free of charge, to any person obtaining a copy of this software... (**See the LICENSE file in the root directory for the full MIT terms.**)
-
----
-*This skill is part of the Aut_Sci_Write suite. For full license terms, see the [LICENSE](../LICENSE) file in the project root.*
----
+Aut_Sci_Write is licensed under AGPL-3.0-or-later. See the repository root `LICENSE` and `NOTICE`.

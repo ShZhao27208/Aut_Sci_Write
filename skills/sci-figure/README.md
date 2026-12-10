@@ -1,130 +1,75 @@
-# Sh_Sci_Fig — Scientific Figure Extractor
+# sci-figure — Scientific Figure Extractor
 
-Precisely extract figures and sub-figures from academic PDF papers.
+Extract figures from academic PDF papers as high-resolution images.
 
-## Features
-
-- **Automatic figure detection** — Locates `Figure N` / `Fig. N` captions and determines image boundaries
-- **Sub-figure splitting** — Splits composite figures into individual panels (a), (b), (c)... using white-space analysis + OCR
-- **High-quality output** — Renders at configurable DPI (default 600) for publication-ready images
-- **Robust fallback** — When OCR fails, falls back to caption-guided grid splitting
+> **License note**: sci-figure is licensed under **AGPL-3.0-or-later**. It links [PyMuPDF](https://pymupdf.readthedocs.io/) (AGPL-3.0) and bundles a DocLayout-YOLO model redistributed from [zotero-figure](https://github.com/MuiseDestiny/zotero-figure) (AGPL-3.0-or-later).
 
 ## Installation
 
-### Prerequisites
-
-- Python 3.9+
-- [Tesseract OCR](https://github.com/tesseract-ocr/tesseract)
-  - Windows: `winget install UB-Mannheim.TesseractOCR`
-  - Linux: `apt install tesseract-ocr`
-  - macOS: `brew install tesseract`
-
-### Install
-
 ```bash
-git clone https://github.com/xssjqx/Sh_Sci_Fig.git
-cd Sh_Sci_Fig
-pip install -r requirements.txt
+pip install -e .
 ```
+
+This registers the `sh-sci-fig` command. The DocLayout-YOLO layout model (19 MB ONNX) ships inside the package; no download and no OCR engine are needed.
+
+## How It Works
+
+1. Every page is rendered at 640 px and passed through the bundled DocLayout-YOLO model (the same model and score thresholds zotero-figure uses) to find figure regions.
+2. Captions are read from the PDF text layer, not OCR. A block counts as a caption only when it starts with `Fig. N` / `Figure N` / `图 N` and is set apart from body text (bold, smaller type, or a `|` `:` `.` separator), so body sentences like "Figure 5 shows ..." are ignored.
+3. Each figure region is paired with the nearest caption below it; for side captions (Nature-style), with the top-aligned caption beside it. Several regions sharing one caption are merged into one figure.
+4. The crop is extended to axis labels and panel letters the model box cut off, kept off its own caption, then rendered from the PDF's vector content at the requested DPI and trimmed of white margins and separator rules.
 
 ## Usage
 
-### Extract a specific figure
-
 ```bash
-python scripts/extract_figure.py paper.pdf -f 3
+sh-sci-fig <input.pdf> (--list | --all | -f N) [options]
 ```
-
-### Extract a sub-figure
-
-```bash
-python scripts/extract_figure.py paper.pdf -f 2 -s c
-```
-
-### List all figures in a PDF
-
-```bash
-python scripts/extract_figure.py paper.pdf --list
-```
-
-### Extract all figures
-
-```bash
-python scripts/extract_figure.py paper.pdf --all -o ./output/
-```
-
-### Custom DPI and format
-
-```bash
-python scripts/extract_figure.py paper.pdf -f 2 -d 300 --format jpg -o ./output/
-```
-
-## CLI Options
 
 | Option | Short | Description | Default |
 |--------|-------|-------------|---------|
-| `<input>` | | PDF file path | Required |
-| `--figure` | `-f` | Figure number to extract | Required* |
-| `--subfigure` | `-s` | Sub-figure label (a, b, c...) | None |
+| `<input>` | | PDF file path | required |
+| `--list` | `-l` | List detected figures with page and caption | |
+| `--all` | | Extract every figure | |
+| `--figure` | `-f` | Extract one figure by number (`3`, `S2`) | |
+| `--subfigure` | `-s` | Panel label of the figure given by `-f` (when panels are detected) | whole figure |
 | `--output` | `-o` | Output directory | `.` |
-| `--dpi` | `-d` | Rendering resolution | 600 |
-| `--list` | `-l` | List available figures | |
-| `--all` | | Extract all figures | |
-| `--format` | | `png` or `jpg` | `png` |
-| `--quiet` | `-q` | Suppress info messages | |
+| `--dpi` | `-d` | Render resolution | 600 |
+| `--format` | | `png` or `jpg` | png |
+| `--json` | | Print results as JSON (number, page, bbox, caption, file) | |
+| `--quiet` | `-q` | Suppress progress output | |
 
-*Required unless using `--list` or `--all`
+## Examples
 
-## Output Naming
-
-| Mode | Filename |
-|------|----------|
-| Whole figure | `figure_3.png` |
-| Sub-figure | `figure_3c.png` |
-
-## Architecture
-
-```
-src/
-├── pdf_parser.py          # PDF rendering (PyMuPDF) + text extraction (pdfplumber)
-├── figure_detector.py     # Caption detection + figure boundary computation
-├── subfigure_splitter.py  # White-space grid splitting + OCR label assignment
-├── image_processor.py     # Image saving + filename generation
-├── exceptions.py          # Custom exception hierarchy
-└── utils.py               # Logging, path validation, dependency checks
+```bash
+sh-sci-fig paper.pdf --list
+sh-sci-fig paper.pdf --all -o ./figures
+sh-sci-fig paper.pdf -f 3 -d 300
+sh-sci-fig paper.pdf --all --json -o ./figures
 ```
 
-### How It Works
+Output files are named `figure_<number>.png` (`figure_3c.png` for a panel). A figure number that appears twice (continued figure) gets a `_2` suffix.
 
-1. **Text extraction** — pdfplumber extracts all text with coordinates from each page
-2. **Caption detection** — Regex matches `Fig. N` / `Figure N` at line start to find captions
-3. **Boundary computation** — Analyzes text gaps above each caption to determine figure region
-4. **Page rendering** — PyMuPDF renders the page at high DPI, then crops the figure region
-5. **Sub-figure splitting** — White-space projection analysis finds grid structure; OCR + caption labels assign panel identifiers
+## Python API
 
-## Dependencies
+```python
+from sci_figure.extractor import FigureExtractor
 
-| Library | Role |
-|---------|------|
-| [pdfplumber](https://github.com/jsvine/pdfplumber) | Text + coordinate extraction |
-| [PyMuPDF](https://pymupdf.readthedocs.io/) | PDF → image rendering |
-| [opencv-python](https://opencv.org/) | Image processing |
-| [Pillow](https://pillow.readthedocs.io/) | Image format conversion |
-| [pytesseract](https://github.com/madmaze/pytesseract) | OCR for sub-figure labels |
-| [NumPy](https://numpy.org/) | Array operations |
+with FigureExtractor("paper.pdf") as ex:
+    for fig in ex.detect():                 # number, page (0-based), rect (pt), caption, score, panels
+        data, (w, h) = ex.render(fig, dpi=600)
+        open(f"figure_{fig.number}.png", "wb").write(data)
+    print(ex.unmatched)                     # captions with no detected figure region
+```
 
 ## Error Handling
 
 | Scenario | Behavior |
 |----------|----------|
-| PDF not found | Clear error message with path |
-| PDF encrypted | Error suggesting decrypted version |
-| Figure not found | Error listing available figure numbers |
-| OCR fails | Falls back to caption-guided grid splitting |
-| Sub-figure not found | Returns entire figure with warning |
+| Figure number not found | Exit 1, lists the detected figure numbers |
+| Caption found, no figure region | Reported by `--list` and `ex.unmatched`; nothing is guessed |
+| Scanned PDF without a text layer | No captions are found, so no figures are returned |
+| Encrypted PDF | Exit 1 with an error |
 
 ## License
 
-AGPL-3.0-or-later — see [LICENSE](LICENSE).
-
-**Note**: This project uses [PyMuPDF (fitz)](https://pymupdf.readthedocs.io/), which is licensed under AGPL v3. Therefore, this entire project is also licensed under AGPL v3 or later.
+AGPL-3.0-or-later, like the rest of Aut_Sci_Write. See `LICENSE` and the repository root `NOTICE` for third-party attributions.

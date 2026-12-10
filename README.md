@@ -1,5 +1,4 @@
 <div align="center">
-<img src="docs/logo.gif" width="160" height="160" alt="瞾 — Shuo Zhao" style="border-radius:50%;"/>
 
 # Aut_Sci_Write
 
@@ -7,7 +6,7 @@
 
 *A modular Agent Skills suite for the full academic research lifecycle*
 
-[![Version](https://img.shields.io/badge/version-1.8.0-2563eb.svg)](package.json)
+[![Version](https://img.shields.io/badge/version-1.9.0-2563eb.svg)](package.json)
 [![Skills](https://img.shields.io/badge/skills-9-0f766e.svg)](#-what-it-does)
 [![Academic Workflow](https://img.shields.io/badge/workflow-search%20%E2%86%92%20download%20%E2%86%92%20extract%20%E2%86%92%20review%20%E2%86%92%20slides-c2410c.svg)](#-what-it-does)
 [![Paper Types](https://img.shields.io/badge/papers-research%20%7C%20review%20%7C%20meta--analysis-7c3aed.svg)](#-what-it-does)
@@ -15,10 +14,10 @@
 [![Node.js](https://img.shields.io/badge/Node.js-18%2B-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![PPTX + HTML](https://img.shields.io/badge/output-PPTX%20%2B%20HTML-0ea5e9.svg)](#-what-it-does)
 [![Zotero](https://img.shields.io/badge/reference-Zotero-b91c1c.svg)](#-what-it-does)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0--or--later-blue.svg)](LICENSE)
 [![Stars](https://img.shields.io/github/stars/ShZhao27208/Aut_Sci_Write?style=social)](https://github.com/ShZhao27208/Aut_Sci_Write)
 
-[🌐 Live Demo](https://shzhao27208.github.io/Aut_Sci_Write/) · [📦 Install](#-installation) · [📖 中文说明](#中文说明)
+[📦 Install](#-installation) · [📖 中文说明](#中文说明)
 
 </div>
 
@@ -38,10 +37,10 @@
 | `sci-search` | Search arXiv + PubMed + **Web of Science** + **Elsevier** +**Springer** +  Semantic Scholar + OpenAlex simultaneously with JCR tier & impact factor data | /sci-search *Find high-IF papers on perovskite solar cells* |
 | `sci-download` | Download paper PDFs with intelligent DOI routing across 8 sources:  **Elsevier**, **Springer**, IEEE, arXiv, Unpaywall, Semantic Scholar, PubMed Central, CNKI | /sci-download *Download 10.1038/s41586-023-06600-9* |
 | `sci-extract` | Extract core insights from PDFs; **Paper Harvester** fetches full text + figures from DOI/PMID/arXiv with multi-source fallthrough, degraded capture handling, and extraction status badges | /sci-extract  *Analyze the key findings of paper.pdf* |
-| `sci-figure` | Auto-detect and crop figures from PDFs at 600 DPI, with subfigure splitting | /sci-figure *Extract Figure 3c from this paper* |
-| `sci-review` | Draft literature reviews and professional peer-review rebuttals (NeurIPS/ICLR standard) | /sci-figure *Write a literature review on GNNs for drug discovery* |
+| `sci-figure` | Detect figures with a bundled layout model, pair them with their captions, and export them at 600 DPI | /sci-figure *Extract Figure 3 from this paper* |
+| `sci-review` | Draft literature reviews and professional peer-review rebuttals (NeurIPS/ICLR standard) | /sci-review *Write a literature review on GNNs for drug discovery* |
 | `sci-zotero` | Sync Zotero library, add citations by DOI/ISBN/PMID, fetch open-access PDFs | /sci-zotero *Connect to my Zotero database* |
-| `sci-ppt` | Generate professional academic PPTX from paper PDFs or structured text, with LaTeX formula rendering | /sci-zotero *Turn this paper into a seminar presentation* |
+| `sci-ppt` | Build editable academic PPTX: the agent writes each slide's content and layout, the tool measures text and rejects overflow | /sci-ppt *Turn this paper into a seminar presentation* |
 | `sci-html` | Convert PDFs, Markdown, outlines, or summaries into interactive academic HTML slide decks and browser reports. | /sci-html Turn this paper into an interactive HTML report |
 | `sci-polish` | Two-stage academic paper polishing: AI detection reduction + 8-dimension quality improvement (grammar, tone, coherence, conciseness, terminology, structure, clarity, journal compliance) | /sci-polish *Polish this paper for NeurIPS submission* |
 
@@ -78,7 +77,7 @@ Before installation, make sure the following environments are available:
 
 #### Method 1: Claude Code Plugin (Recommended)
 
-No prerequisites needed — the plugin system handles everything.
+The plugin installs the skill definitions. Python-based skills still require Python 3.10+ and the dependencies from this repository's `requirements.txt`; the plugin manager does not install Python packages.
 
 ```bash
 # Add the marketplace (one-time)
@@ -112,6 +111,11 @@ npx skills add ShZhao27208/Aut_Sci_Write -g -y
 > pip install -r requirements.txt
 > ```
 
+> `sci-figure` and `sci-ppt` also ship command-line tools. Install them once from a clone:
+> ```bash
+> pip install -e skills/sci-figure -e skills/sci-ppt
+> ```
+
 #### Method 3: Manual Install (Download/Clone to local)
 
 ```bash
@@ -119,6 +123,7 @@ git clone https://github.com/ShZhao27208/Aut_Sci_Write.git
 cd Aut_Sci_Write
 npx skills add . -g -y
 pip install -r requirements.txt
+pip install -e skills/sci-figure -e skills/sci-ppt
 ```
 
 #### Method 4: Docker (Isolated Environment)
@@ -132,7 +137,7 @@ docker-compose build
 docker-compose up -d
 ```
 
-See [DOCKER.md](DOCKER.md) for detailed Docker deployment guide.
+See [Aut_Sci_Write_Docker_Deployment_Guide_EN.md](Aut_Sci_Write_Docker_Deployment_Guide_EN.md) for the detailed Docker deployment guide.
 
 > **⚠️ Troubleshooting: PromptScript error**
 >
@@ -192,16 +197,9 @@ ZOTERO_API_KEY=
 ZOTERO_USER_ID=
 # Numeric group ID (for group library, use instead of USER_ID)
 ZOTERO_GROUP_ID=
-
-# ─── sci-ppt (optional AI parser) ────────────────────────────
-ANTHROPIC_API_KEY=sk-ant-...    # Claude API
-OPENAI_API_KEY=sk-...           # OpenAI fallback
-
-# ─── sci-figure (optional subfigure OCR, Windows example) ────
-TESSERACT_CMD="C:\Program Files\Tesseract-OCR\tesseract.exe"
 ```
 
-Everything except `sci-ppt` and `sci-figure` works without any key — CrossRef, OpenAlex, Europe PMC, arXiv, and Semantic Scholar's anonymous tier need no credentials. Keys mainly unlock publisher-side full text and raise rate limits.
+Every skill works without any key — CrossRef, OpenAlex, Europe PMC, arXiv, and Semantic Scholar's anonymous tier need no credentials. Keys mainly unlock publisher-side full text and raise rate limits.
 
 All skills share this single `.env` file — fill a key once, every skill that needs it will read from here. Do not commit or publish this file.
 
@@ -220,7 +218,7 @@ Once installed, just type naturally in AI Agent — no commands to memorize:
 "/sci-extract Extract the core findings and experimental parameters from paper.pdf"
 
 # Figure extraction
-"/sci-figure Extract Figure 3 from paper.pdf and split subfigures a, b, c"
+"/sci-figure Extract all figures from paper.pdf at 600 DPI"
 
 # Literature review
 "/sci-review Write a literature review on graph neural networks in drug discovery"
@@ -232,7 +230,7 @@ Once installed, just type naturally in AI Agent — no commands to memorize:
 "/sci-zotero List the paper items from my Zotero 'Materials' collection"
 
 # PPT generation
-"/sci-ppt Convert paper.pdf into a group meeting presentation, save as seminar.pptx"
+"/sci-ppt Turn paper.pdf into a 10-slide group meeting talk, save as seminar.pptx"
 
 # HTML report generation
 "/sci-html Convert paper.pdf into an interactive browser-based academic report"
@@ -250,9 +248,9 @@ Aut_Sci_Write/
 │   ├── sci-search/     # Literature search with journal metrics (7 sources)
 │   ├── sci-download/   # Paper PDF download with intelligent DOI routing (8 sources)
 │   ├── sci-extract/    # Paper analysis and structured insight extraction
-│   ├── sci-figure/     # PDF figure and subfigure extraction
+│   ├── sci-figure/     # PDF figure extraction (bundled layout model)
 │   ├── sci-review/     # Literature review and rebuttal writing
-│   ├── sci-ppt/        # Academic PPTX generation 
+│   ├── sci-ppt/        # Academic PPTX from an agent-written layout spec
 │   ├── sci-html/       # Interactive HTML reports and browser slide decks
 │   ├── sci-polish/     # Academic paper polishing: de-AI + 8-dimension quality
 │   └── sci-zotero/     # Zotero library integration
@@ -261,7 +259,6 @@ Aut_Sci_Write/
 │   ├── zotero.py                 # Compatibility wrapper for sci-zotero CLI
 │   └── journal_db.json           # Journal metrics database (independently updatable)
 ├── examples/                 # Sample outputs (PDF + Markdown + PPT)
-├── docs/                     # GitHub Pages site
 ├── skills-cli.js       # Local skill discovery helper
 └── requirements.txt    # Shared Python dependencies
 ```
@@ -271,7 +268,6 @@ Aut_Sci_Write/
 Contributions welcome! Priority areas:
 - Add journal metrics to `scripts/journal_db.json`
 - Add writing templates to `skills/sci-review/templates/`
-- Add new PPT slide types to `skills/Aut_Sci_PPt/src/aut_sci_ppt/templates/`
 - Post problems you encounter  when using it to `issue`
 
 ---
@@ -295,10 +291,10 @@ Contributions welcome! Priority areas:
 | `sci-search` | arXiv + PubMed + **Web of Science** + **Elsevier** +**Springer**  + Semantic Scholar + OpenAlex 七源检索，自动附加 JCR 分区和影响因子 | /sci-search *搜索钙钛矿太阳能电池最新论文* |
 | `sci-download` | 论文 PDF 智能下载，根据 DOI 前缀自动路由到 **Elsevier**、**Springer**、IEEE、arXiv、Unpaywall、Semantic Scholar、PubMed Central,、知网 8 个数据源 | /sci-download *下载 10.1038/s41586-023-06600-9* |
 | `sci-extract` | 从 PDF 提取核心发现、实验参数和结论；**Paper Harvester** 支持通过 DOI/PMID/arXiv 自动抓取全文+图片，多源 PDF 候选回退、降级抓取、提取状态标记 | /sci-extract *分析 paper.pdf 的核心结论* |
-| `sci-figure` | 自动检测并裁剪论文图片（600 DPI），支持复合图拆分为子图 | /sci-figure *提取论文第3张图的子图* |
+| `sci-figure` | 用内置版面模型检测图片并与题注配对，以 600 DPI 导出 | /sci-figure *提取论文第3张图* |
 | `sci-review` | 文献综述写作 + 专业审稿回复，对标 NeurIPS/ICLR 标准 | /sci-review *帮我写图神经网络在药物发现中的综述* |
 | `sci-zotero` | Zotero 文献库同步，支持 DOI/ISBN/PMID 添加引用，自动获取 PDF | /sci-zotero *连接我的zotero数据库* |
-| `sci-ppt` | 从论文 PDF 或结构化文本一键生成学术 PPT，支持 LaTeX 公式渲染 | /sci-ppt *把这篇文献做成组会汇报PPT* |
+| `sci-ppt` | 生成可编辑学术 PPT：Agent 决定每页内容和版面，工具测量文字并拦截溢出 | /sci-ppt *把这篇文献做成组会汇报PPT* |
 | `sci-html` | 将论文 PDF、Markdown、大纲或总结转换为可交互的 HTML 学术报告或浏览器幻灯片。 | /sci-html 把这篇论文做成网页版交互报告 |
 | `sci-polish` | 两阶段学术论文润色：降低 AI 检测率 + 八维质量提升（语法、语调、连贯性、简洁性、术语、结构、论证、期刊合规） | /sci-polish *帮我润色这篇论文，目标投 NeurIPS* |
 
@@ -335,7 +331,7 @@ Contributions welcome! Priority areas:
 
 #### 方式 1：Claude Code 插件安装（推荐）
 
-无需预装环境，插件系统自动处理依赖。
+插件系统只安装技能定义。Python 技能仍需 Python 3.10+ 以及本仓库 `requirements.txt` 中的依赖；插件管理器不会自动安装 Python 包。
 
 ```bash
 # 添加 marketplace（仅需一次）
@@ -369,6 +365,11 @@ npx skills add ShZhao27208/Aut_Sci_Write -g -y
 > pip install -r requirements.txt
 > ```
 
+> `sci-figure` 和 `sci-ppt` 还带有命令行工具，需在克隆的仓库里额外安装一次：
+> ```bash
+> pip install -e skills/sci-figure -e skills/sci-ppt
+> ```
+
 #### 方式 3：手动安装（克隆/下载仓库到本地）
 
 ```bash
@@ -376,6 +377,7 @@ git clone https://github.com/ShZhao27208/Aut_Sci_Write.git
 cd Aut_Sci_Write
 npx skills add . -g -y
 pip install -r requirements.txt
+pip install -e skills/sci-figure -e skills/sci-ppt
 ```
 
 #### 方式 4：Docker 安装（隔离环境）
@@ -389,7 +391,7 @@ docker-compose build
 docker-compose up -d
 ```
 
-详细的 Docker 部署指南请参考 [DOCKER.md](DOCKER.md)。
+详细的 Docker 部署指南请参考 [Aut_Sci_Write_Docker部署完整指南.md](Aut_Sci_Write_Docker部署完整指南.md)。
 
 > **⚠️ 常见问题：PromptScript 报错**
 >
@@ -449,16 +451,9 @@ ZOTERO_API_KEY=
 ZOTERO_USER_ID=
 # 群组库 ID（与 USER_ID 二选一）
 ZOTERO_GROUP_ID=
-
-# ─── sci-ppt（可选 AI 解析）──────────────────────────────────
-ANTHROPIC_API_KEY=sk-ant-...    # Claude API
-OPENAI_API_KEY=sk-...           # OpenAI 备选
-
-# ─── sci-figure（可选子图 OCR，Windows 示例）─────────────────
-TESSERACT_CMD="C:\Program Files\Tesseract-OCR\tesseract.exe"
 ```
 
-除 `sci-ppt` 和 `sci-figure` 外，大部分功能无需任何密钥即可使用 — CrossRef、OpenAlex、Europe PMC、arXiv 及 Semantic Scholar 匿名层均免配置。密钥主要用于解锁出版商全文和提升速率限制。
+所有技能都无需密钥即可使用 — CrossRef、OpenAlex、Europe PMC、arXiv 及 Semantic Scholar 匿名层均免配置。密钥主要用于解锁出版商全文和提升速率限制。
 
 所有技能共享这一个 `.env` 文件 — 填写一次，所有需要该密钥的技能都会自动读取。请勿提交或公开此文件。
 
@@ -488,7 +483,7 @@ python skills/sci-extract/harvest_paper.py 10.1038/nmat3173 --skip-figures
 "/sci-extract 分析 paper.pdf 的核心发现，提取实验参数和主要结论"
 
 # 图表提取
-"/sci-figure 从 paper.pdf 中提取 Figure 3 并拆分子图 a、b、c"
+"/sci-figure 以 600 DPI 提取 paper.pdf 中的全部图片"
 
 # 文献综述
 "/sci-review 帮我写一篇关于图神经网络在药物发现中应用的文献综述"
@@ -500,7 +495,7 @@ python skills/sci-extract/harvest_paper.py 10.1038/nmat3173 --skip-figures
 "/sci-zotero 列出我 Zotero 中 Materials 文件夹的文献条目"
 
 # 生成 PPT
-"/sci-ppt 把 paper.pdf 做成组会汇报PPT，输出到 seminar.pptx"
+"/sci-ppt 把 paper.pdf 做成 10 页左右的组会汇报 PPT，输出到 seminar.pptx"
 
 # 生成 HTML汇报
 "/sci-html 将 paper.pdf 转换成交互式 HTML 学术报告"
@@ -518,9 +513,9 @@ Aut_Sci_Write/
 │   ├── sci-search/           # 文献检索与期刊指标（7 源）
 │   ├── sci-download/         # 论文 PDF 智能下载（8 源）
 │   ├── sci-extract/          # 文献核心内容提取
-│   ├── sci-figure/           # 论文图表检测与裁剪
+│   ├── sci-figure/           # 论文图片提取（内置版面模型）
 │   ├── sci-review/           # 综述写作与审稿回复
-│   ├── sci-ppt/              # PPT 生成引擎（模板、布局、解析器）
+│   ├── sci-ppt/              # 由 Agent 编写版面的学术 PPT 生成
 │   ├── sci-html/             # html交互式报告生成
 │   ├── sci-polish/           # 论文润色：降AI率 + 八维质量提升
 │   └── sci-zotero/           # Zotero 文献库集成
@@ -529,7 +524,6 @@ Aut_Sci_Write/
 │   ├── zotero.py                 # sci-zotero CLI 兼容包装
 │   └── journal_db.json       # 期刊指标数据库（可独立更新）
 ├── examples/                 # 示例输出（PDF + Markdown + PPT）
-├── docs/                     # GitHub Pages 展示页
 ├── skills-cli.js             # 本地技能发现助手
 └── requirements.txt        
 ```
@@ -539,7 +533,6 @@ Aut_Sci_Write/
 欢迎贡献！优先方向：
 - 在 `scripts/journal_db.json` 中补充期刊指标数据
 - 在 `skills/sci-review/templates/` 中添加新的写作模板
-- 在 `skills/Aut_Sci_PPt/src/aut_sci_ppt/templates/` 中新增 PPT 页面类型
 - 在`issue`中提出自己遇到的问题
 
 ![examles](./examples/examples.png)
@@ -548,4 +541,4 @@ Aut_Sci_Write/
 
 ## 📄 License
 
-MIT License — see [LICENSE](LICENSE)
+Aut_Sci_Write is licensed under the [GNU Affero General Public License v3.0 or later](LICENSE). Several skills depend on PyMuPDF (AGPL-3.0), and sci-figure bundles a layout model redistributed from [zotero-figure](https://github.com/MuiseDestiny/zotero-figure) (AGPL-3.0-or-later). See [NOTICE](NOTICE) for contributors and third-party components. Releases up to v1.8.x were published under the MIT License.
