@@ -1,132 +1,139 @@
-"""Stable CLI wrapper for aut-sci-ppt."""
+"""aut-sci-ppt CLI.
+
+    aut-sci-ppt figures paper.pdf            list figure numbers and captions available as refs
+    aut-sci-ppt check deck.json              lay out and report problems, write nothing
+    aut-sci-ppt build deck.json -o out.pptx  lay out, check, and write the PPTX
+    aut-sci-ppt preview out.pptx             render slides to PNG (needs LibreOffice)
+    aut-sci-ppt schema                       print the deck JSON schema
+"""
 
 from __future__ import annotations
 
 import argparse
-import os
+import json
+import shutil
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
-from .agent import PPTAgent
-from .enhanced_agent import EnhancedPPTAgent
-from .paper_workflow import auto_generate_ppt
+from pydantic import ValidationError
+
+from .assets import FigureSource
+from .build import build, layout_deck
+from .spec import Deck
 
 
-def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="aut-sci-ppt", description="Generate academic PPTX files.")
-    subparsers = parser.add_subparsers(dest="command")
-
-    generate = subparsers.add_parser("generate", help="Generate PPTX from a text or markdown file.")
-    generate.add_argument("input", help="Input .txt/.md file.")
-    generate.add_argument("-o", "--output", default="output.pptx", help="Output .pptx path.")
-    generate.add_argument("--scene", default="default", help="Parser scene hint.")
-
-    pdf = subparsers.add_parser("from-pdf", help="Generate PPTX from a PDF workflow.")
-    pdf.add_argument("pdf", help="Input PDF path.")
-    pdf.add_argument("-o", "--output", help="Output .pptx path.")
-    pdf.add_argument("--author", default="", help="Presenter name.")
-    pdf.add_argument("--advisor", default="", help="Advisor name.")
-    pdf.add_argument("--date", default="", help="Presentation date.")
-    pdf.add_argument("--direction", default="", help="Research direction.")
-
-    enhanced = subparsers.add_parser("enhanced-from-pdf", help="Generate PPTX from PDF with academic parsing.")
-    enhanced.add_argument("pdf", help="Input PDF path.")
-    enhanced.add_argument("-o", "--output", default="output.pptx", help="Output .pptx path.")
-    enhanced.add_argument("--no-formulas", action="store_true", help="Skip formula rendering.")
-
-    subparsers.add_parser("interactive", help="Start the interactive workflow.")
-    return parser
+def _load(path: str) -> tuple[Deck, Path]:
+    file = Path(path)
+    data = json.loads(file.read_text(encoding="utf-8"))
+    return Deck.model_validate(data), file.resolve().parent
 
 
-def run_generate(args: argparse.Namespace) -> str:
-    input_path = Path(args.input)
-    text = input_path.read_text(encoding="utf-8")
-    return PPTAgent(scene=args.scene).generate(text, args.output)
-
-
-def run_from_pdf(args: argparse.Namespace) -> str:
-    return auto_generate_ppt(
-        args.pdf,
-        output_path=args.output,
-        author=args.author,
-        advisor=args.advisor,
-        date=args.date,
-        direction=args.direction,
-    )
-
-
-def run_enhanced_from_pdf(args: argparse.Namespace):
-    return EnhancedPPTAgent().generate_from_pdf(
-        args.pdf,
-        args.output,
-        enable_formula_rendering=not args.no_formulas,
-    )
-
-
-def run_interactive() -> None:
-    print("aut-sci-ppt interactive mode")
-    print("1. Generate from text input")
-    print("2. Generate from PDF")
-    print("3. Enhanced PDF mode")
-    mode = input("Choose mode [1]: ").strip() or "1"
-
-    if mode == "2":
-        pdf_path = input("PDF path: ").strip().strip('"')
-        if not os.path.exists(pdf_path):
-            print(f"PDF not found: {pdf_path}")
-            return
-        output_path = input("Output .pptx path [auto]: ").strip() or None
-        result = auto_generate_ppt(pdf_path, output_path=output_path)
-        print(result)
+def _print_report(result, as_json: bool) -> None:
+    report = result.report()
+    if as_json:
+        print(json.dumps(report, ensure_ascii=False, indent=2))
         return
+    for issue in result.issues:
+        print(issue.format())
+    status = "OK" if report["ok"] else f"{len(report['errors'])} error(s)"
+    print(f"{status}, {len(report['warnings'])} warning(s), {len(result.slides)} slide(s)"
+          + (f" -> {report['output']}" if report["output"] else ""))
 
-    if mode == "3":
-        pdf_path = input("PDF path: ").strip().strip('"')
-        if not os.path.exists(pdf_path):
-            print(f"PDF not found: {pdf_path}")
-            return
-        output_path = input("Output .pptx path [output.pptx]: ").strip() or "output.pptx"
-        render_formulas = (input("Render formulas? [Y/n]: ").strip().lower() != "n")
-        result = EnhancedPPTAgent().generate_from_pdf(
-            pdf_path,
-            output_path,
-            enable_formula_rendering=render_formulas,
-        )
-        print(result or "No PPT generated.")
-        return
 
-    print("Enter slide text. Type END on its own line to finish.")
-    lines = []
-    while True:
-        line = input()
-        if line.strip() == "END":
-            break
-        lines.append(line)
-    output_path = input("Output .pptx path [output.pptx]: ").strip() or "output.pptx"
-    result = PPTAgent().generate("\n".join(lines), output_path)
-    print(result)
+def cmd_check(args) -> int:
+    deck, base = _load(args.deck)
+    result = layout_deck(deck, base)
+    _print_report(result, args.json)
+    return 1 if result.errors else 0
+
+
+def cmd_build(args) -> int:
+    deck, base = _load(args.deck)
+    output = args.output or str(Path(args.deck).with_suffix(".pptx"))
+    result = build(deck, output, base, allow_errors=args.force)
+    _print_report(result, args.json)
+    if result.errors and not args.force:
+        print("not written: fix the errors above (or pass --force to write anyway)", file=sys.stderr)
+        return 1
+    return 0
+
+
+def cmd_figures(args) -> int:
+    source = FigureSource(args.pdf, args.dpi, Path.cwd())
+    figures = source.figures()
+    captions = source.captions()
+    if args.json:
+        print(json.dumps([{"ref": k, "path": str(v), "caption": captions.get(k, "")} for k, v in figures.items()],
+                         ensure_ascii=False, indent=2))
+        return 0
+    for ref, path in figures.items():
+        print(f"{ref:<6} {path}\n       {captions.get(ref, '')[:160]}")
+    print(f"{len(figures)} figure(s)")
+    return 0
+
+
+def cmd_preview(args) -> int:
+    office = shutil.which("soffice") or shutil.which("libreoffice")
+    if not office or not shutil.which("pdftoppm"):
+        print("preview needs LibreOffice (soffice) and pdftoppm", file=sys.stderr)
+        return 1
+    pptx = Path(args.pptx).resolve()
+    out = Path(args.output or pptx.with_suffix("")).resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory() as tmp:
+        subprocess.run([office, "--headless", "--convert-to", "pdf", "--outdir", tmp, str(pptx)],
+                       check=True, capture_output=True, timeout=300)
+        pdf = Path(tmp) / f"{pptx.stem}.pdf"
+        subprocess.run(["pdftoppm", "-r", str(args.dpi), "-png", str(pdf), str(out / "slide")], check=True,
+                       timeout=300)
+    pages = sorted(out.glob("slide*.png"))
+    for p in pages:
+        print(p)
+    return 0
+
+
+def cmd_schema(_args) -> int:
+    print(json.dumps(Deck.model_json_schema(), ensure_ascii=False, indent=2))
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = build_parser()
+    parser = argparse.ArgumentParser(prog="aut-sci-ppt", description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = parser.add_subparsers(dest="command", required=True)
+    p = sub.add_parser("check", help="lay out a deck and report problems")
+    p.add_argument("deck")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_check)
+    p = sub.add_parser("build", help="lay out, check, and write a PPTX")
+    p.add_argument("deck")
+    p.add_argument("-o", "--output")
+    p.add_argument("--force", action="store_true", help="write even if errors remain")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_build)
+    p = sub.add_parser("figures", help="list figures extractable from a PDF")
+    p.add_argument("pdf")
+    p.add_argument("--dpi", type=int, default=300)
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_figures)
+    p = sub.add_parser("preview", help="render a PPTX to PNG images")
+    p.add_argument("pptx")
+    p.add_argument("-o", "--output")
+    p.add_argument("--dpi", type=int, default=60)
+    p.set_defaults(func=cmd_preview)
+    p = sub.add_parser("schema", help="print the deck JSON schema")
+    p.set_defaults(func=cmd_schema)
     args = parser.parse_args(argv)
-
     try:
-        if args.command == "generate":
-            print(run_generate(args))
-        elif args.command == "from-pdf":
-            print(run_from_pdf(args))
-        elif args.command == "enhanced-from-pdf":
-            result = run_enhanced_from_pdf(args)
-            print(result or "No PPT generated.")
-        elif args.command == "interactive":
-            run_interactive()
-        else:
-            parser.print_help()
-        return 0
-    except Exception as exc:
-        print(f"Error: {exc}", file=sys.stderr)
-        return 1
+        return args.func(args)
+    except ValidationError as exc:
+        print(f"invalid deck spec:\n{exc}", file=sys.stderr)
+        return 2
+    except (FileNotFoundError, json.JSONDecodeError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

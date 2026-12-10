@@ -1,6 +1,6 @@
 {
   "name": "sci-ppt",
   "slug": "sci-ppt",
-  "version": "1.0.0",
-  "description": "学术论文 PDF 转专业 PPT，支持一键全自动和分步控制两种模式"
+  "version": "2.0.0",
+  "description": "由 Agent 编写版面 JSON，自动测量排版、检查溢出并生成可编辑 PPTX"
 }
