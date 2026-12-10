@@ -96,9 +96,7 @@ def get_config_value(name: str, default: str = "") -> str:
         return _ENV_MOD.get_env_value(name, default)
     env_file = Path.home() / ".aut_sci_write" / ".env"
     val = _parse_env_file(env_file).get(name)
-    if val:
-        return val
-    return os.environ.get(name, default)
+    return os.environ.get(name) or val or default
 
 
 def get_config() -> tuple[str, str]:

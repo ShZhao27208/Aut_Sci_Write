@@ -16,3 +16,13 @@ skills/*/output/
 *.swp
 *.swo
 *~
+
+# Agent / orchestration state
+.omc/
+**/.omc/
+
+# Local environments and build artifacts
+.venv/
+*.egg-info/
+build/
+dist/

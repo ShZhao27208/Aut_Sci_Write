@@ -10,8 +10,8 @@ jobs:
   lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       - run: pip install ruff
@@ -23,8 +23,8 @@ jobs:
       matrix:
         python-version: ["3.10", "3.11", "3.12"]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python-version }}
       - run: pip install -r requirements.txt
@@ -43,3 +43,28 @@ jobs:
         run: python -m unittest discover -s skills/sci-ppt/src/aut_sci_ppt/tests -p test_*.py -v
       - name: Run sci-review validation
         run: python skills/sci-review/scripts/validate_review_output.py --list-golden
+      - name: Smoke-test public script entry points
+        run: |
+          python skills/sci-figure/scripts/extract_figure.py --help
+          python skills/sci-html/scripts/generate_html_deck.py --help
+          python skills/sci-download/sci_download.py --help
+
+  distribution:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: python -m pip install build
+      - name: Build and install sci-html wheel
+        run: |
+          python -m build --wheel skills/sci-html --outdir dist
+          python -m pip install --force-reinstall dist/sci_html-*.whl
+      - name: Render through installed sci-html package
+        working-directory: /tmp
+        run: |
+          printf '# Distribution smoke test\n\n- packaged assets load\n' > deck.md
+          sci-html generate deck.md -o rendered
+          test -f rendered/index.html
+          test -f rendered/assets/style.css

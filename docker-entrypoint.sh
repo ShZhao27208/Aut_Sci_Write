@@ -1,11 +1,8 @@
 #!/bin/bash
 set -e
 
-# Initialize .env files if not already done
-if [ ! -f "/app/skills/sci-search/.env" ]; then
-    echo "[Aut_Sci_Write] Initializing per-skill .env files..."
-    node /app/init-env.js
-fi
+# Initialize the suite-wide configuration in the persistent user volume.
+node /app/init-env.js
 
 # Check if API keys are configured
 echo "[Aut_Sci_Write] Configuration status:"
@@ -13,9 +10,9 @@ echo "[Aut_Sci_Write] Configuration status:"
 check_env_file() {
     local skill=$1
     local key=$2
-    local file="/app/skills/${skill}/.env"
+    local file="/home/scientist/.aut_sci_write/.env"
 
-    if [ -f "$file" ] && grep -q "^${key}=.\+" "$file"; then
+    if [ -n "${!key:-}" ] || { [ -f "$file" ] && grep -q "^${key}=.\+" "$file"; }; then
         echo "  ✓ ${skill}: ${key} configured"
     else
         echo "  ✗ ${skill}: ${key} not configured (optional)"
@@ -24,7 +21,6 @@ check_env_file() {
 
 check_env_file "sci-search" "WOS_API_KEY"
 check_env_file "sci-zotero" "ZOTERO_API_KEY"
-check_env_file "sci-ppt" "ANTHROPIC_API_KEY"
 
 echo ""
 echo "[Aut_Sci_Write] Container ready."

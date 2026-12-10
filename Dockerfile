@@ -23,16 +23,15 @@ COPY requirements.txt package.json ./
 # Install Python dependencies
 RUN pip install --no-cache-dir --user -r requirements.txt
 
-# Install Node.js dependencies (no lock file exists)
-RUN npm install --production --ignore-scripts
+# Install Node.js dependencies from the committed lock file.
+COPY package-lock.json ./
+RUN npm ci --omit=dev --ignore-scripts
 
 # Stage 2: Runtime image
 FROM swr.cn-north-4.myhuaweicloud.com/ddn-k8s/docker.io/python:3.11-slim
 
 # Install runtime dependencies
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    tesseract-ocr tesseract-ocr-eng tesseract-ocr-chi-sim \
-    libgl1-mesa-glx libglib2.0-0 \
     curl \
     && rm -rf /var/lib/apt/lists/*
 
@@ -59,13 +58,12 @@ RUN chmod +x /app/docker-entrypoint.sh
 
 # Set environment variables
 ENV PATH="/home/scientist/.local/bin:${PATH}" \
-    TESSERACT_CMD="/usr/bin/tesseract" \
     PYTHONUNBUFFERED=1 \
     NODE_ENV=production
 
 USER scientist
 
-# Initialize .env files
+# Initialize the unified user configuration file.
 RUN node init-env.js
 
 # Health check

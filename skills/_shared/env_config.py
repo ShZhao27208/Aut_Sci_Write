@@ -47,6 +47,7 @@ UNPAYWALL_EMAIL=
 # NCBI/PubMed E-utilities (free): https://www.ncbi.nlm.nih.gov/account/settings/
 NCBI_API_KEY=
 NCBI_EMAIL=
+NCBI_TOOL=sci-search
 
 # ─── sci-zotero ──────────────────────────────────────────────
 # Zotero API key: https://www.zotero.org/settings/keys/new
@@ -92,9 +93,9 @@ def load_env() -> dict[str, str]:
 
 
 def get_env_value(name: str, default: str = "") -> str:
-    """Get a config value: unified .env > environment variable > default."""
+    """Get a config value: process environment > unified .env > default."""
     env = load_env()
-    return env.get(name) or os.environ.get(name, default)
+    return os.environ.get(name) or env.get(name) or default
 
 
 def write_env_key(key: str, value: str) -> None:

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
@@ -10,209 +11,128 @@ const SKILLS_DIR = path.join(ROOT_DIR, 'skills');
 
 export const SKILL_ENV_SPEC = {
   'sci-search': {
-    description: 'Literature search: Web of Science, PubMed/NCBI, and optional Zotero handoff.',
+    description: 'Literature search and metadata providers.',
     vars: {
-      WOS_API_KEY: 'Web of Science Starter API key. Optional; enables WoS search.',
-      NCBI_API_KEY: 'NCBI E-utilities API key. Optional; increases PubMed rate limits.',
-      NCBI_EMAIL: 'Contact email sent to NCBI E-utilities. Optional but recommended by NCBI.',
-      NCBI_TOOL: 'NCBI tool name. Optional; defaults to sci-search.',
-      ZOTERO_API_KEY: 'Zotero API key. Optional; shared with sci-zotero if configured.',
-      ZOTERO_USER_ID: 'Zotero personal library user ID. Optional; shared with sci-zotero if configured.'
-    }
+      WOS_API_KEY: 'Web of Science Starter API key.',
+      SCOPUS_API_KEY: 'Elsevier Scopus API key.',
+      SPRINGER_API_KEY: 'Springer Nature Metadata API key.',
+      SPRINGER_OA_API_KEY: 'Springer Nature Open Access API key.',
+      SEMANTIC_SCHOLAR_API_KEY: 'Semantic Scholar API key.',
+      OPENALEX_EMAIL: 'Contact email for the OpenAlex polite pool.',
+      NCBI_API_KEY: 'NCBI E-utilities API key.',
+      NCBI_EMAIL: 'Contact email for NCBI E-utilities.',
+      NCBI_TOOL: 'NCBI tool name.',
+    },
+  },
+  'sci-download': {
+    description: 'Publisher and open-access PDF download providers.',
+    vars: {
+      ELSEVIER_API_KEY: 'Elsevier Article Retrieval API key.',
+      ELSEVIER_INSTTOKEN: 'Elsevier institutional token.',
+      IEEE_API_KEY: 'IEEE Xplore API key.',
+      UNPAYWALL_EMAIL: 'Contact email required by Unpaywall.',
+    },
   },
   'sci-zotero': {
     description: 'Zotero library integration.',
     vars: {
-      ZOTERO_API_KEY: 'Zotero API key. Required for Zotero operations.',
-      ZOTERO_USER_ID: 'Zotero personal library user ID. Use this or ZOTERO_GROUP_ID.',
-      ZOTERO_GROUP_ID: 'Zotero group library ID. Use this or ZOTERO_USER_ID.'
-    }
+      ZOTERO_API_KEY: 'Zotero API key.',
+      ZOTERO_USER_ID: 'Zotero personal library user ID.',
+      ZOTERO_GROUP_ID: 'Zotero group library ID.',
+    },
   },
-  'sci-ppt': {
-    description: 'Academic PPT generation with optional AI parsing.',
-    vars: {
-      ANTHROPIC_API_KEY: 'Anthropic API key. Optional; used by the AI parser when available.',
-      OPENAI_API_KEY: 'OpenAI API key. Optional fallback for the AI parser.'
-    }
-  }
 };
 
 function parseEnv(content) {
   const values = {};
   for (const rawLine of content.split(/\r?\n/)) {
     const line = rawLine.trim();
-    if (!line || line.startsWith('#') || !line.includes('=')) {
-      continue;
-    }
+    if (!line || line.startsWith('#') || !line.includes('=')) continue;
     const idx = line.indexOf('=');
     const key = line.slice(0, idx).trim();
     const value = line.slice(idx + 1).trim().replace(/^['"]|['"]$/g, '');
-    values[key] = value;
+    if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) values[key] = value;
   }
   return values;
 }
 
-function serializeEnv(skillName, spec, values) {
-  const lines = [
-    '# Aut_Sci_Write per-skill environment file.',
-    '# This file may contain API keys. Do not commit, publish, or redistribute it.',
-    `# Skill: ${skillName}`,
-    `# Purpose: ${spec.description}`,
-    ''
-  ];
+function allVariables() {
+  const variables = new Map();
+  for (const spec of Object.values(SKILL_ENV_SPEC)) {
+    for (const [key, help] of Object.entries(spec.vars)) variables.set(key, help);
+  }
+  return variables;
+}
 
-  for (const [key, help] of Object.entries(spec.vars)) {
+function serializeEnv(values) {
+  const lines = [
+    '# Aut_Sci_Write unified environment file.',
+    '# This file may contain API keys. Do not commit, publish, or redistribute it.',
+    '',
+  ];
+  for (const [key, help] of allVariables()) {
     lines.push(`# ${help}`);
     lines.push(`${key}=${values[key] || ''}`);
     lines.push('');
   }
-
   return lines.join('\n');
 }
 
-function ensureIgnoreEntry(filePath, entry) {
-  let content = '';
-  if (fs.existsSync(filePath)) {
-    content = fs.readFileSync(filePath, 'utf8');
-  }
-
-  const entries = new Set(
-    content
-      .split(/\r?\n/)
-      .map((line) => line.trim())
-      .filter(Boolean)
-  );
-
-  if (entries.has(entry)) {
-    return false;
-  }
-
-  const prefix = content && !content.endsWith('\n') ? '\n' : '';
-  fs.appendFileSync(filePath, `${prefix}${entry}\n`, 'utf8');
-  return true;
-}
-
-function readInstalledEnvValues(installedSkillNames) {
-  const envBySkill = {};
-  const valuesByKey = {};
+function readLegacyValues() {
+  const values = {};
   const conflicts = [];
-
-  for (const skillName of installedSkillNames) {
-    const envPath = path.join(SKILLS_DIR, skillName, '.env');
-    const values = fs.existsSync(envPath)
-      ? parseEnv(fs.readFileSync(envPath, 'utf8'))
-      : {};
-    envBySkill[skillName] = values;
-
-    for (const [key, value] of Object.entries(values)) {
-      if (!value) {
-        continue;
-      }
-      if (valuesByKey[key] === undefined) {
-        valuesByKey[key] = { value, source: `${skillName}/.env` };
-      } else if (valuesByKey[key].value !== value) {
-        // Same key set to different non-empty values in multiple skills.
-        // The first-seen value wins; warn so the user knows which is used.
-        conflicts.push(
-          `${key}: keeping ${valuesByKey[key].source}, ignoring different value in ${skillName}/.env`
-        );
+  if (!fs.existsSync(SKILLS_DIR)) return { values, conflicts };
+  for (const skillName of Object.keys(SKILL_ENV_SPEC)) {
+    const legacyPath = path.join(SKILLS_DIR, skillName, '.env');
+    if (!fs.existsSync(legacyPath) || !fs.statSync(legacyPath).isFile()) continue;
+    for (const [key, value] of Object.entries(parseEnv(fs.readFileSync(legacyPath, 'utf8')))) {
+      if (!value) continue;
+      if (values[key] && values[key] !== value) {
+        conflicts.push(`${key}: keeping the first legacy value found`);
+      } else {
+        values[key] = value;
       }
     }
   }
-
-  return { envBySkill, valuesByKey, conflicts };
+  return { values, conflicts };
 }
 
 export function initializeSkillEnvs() {
-  if (!fs.existsSync(SKILLS_DIR)) {
-    return {
-      created: [],
-      updated: [],
-      synced: [],
-      conflicts: [],
-      skipped: true,
-      message: '[Aut_Sci_Write] No skills directory found; skipped .env initialization.'
-    };
-  }
+  const envDir = process.env.AUT_SCI_WRITE_ENV_DIR || path.join(os.homedir(), '.aut_sci_write');
+  const envPath = path.join(envDir, '.env');
+  fs.mkdirSync(envDir, { recursive: true, mode: 0o700 });
 
-  const installedSkillNames = Object.keys(SKILL_ENV_SPEC)
-    .filter((skillName) => fs.existsSync(path.join(SKILLS_DIR, skillName)));
+  const isFile = fs.existsSync(envPath) && fs.statSync(envPath).isFile();
+  const current = isFile ? parseEnv(fs.readFileSync(envPath, 'utf8')) : {};
+  const legacy = readLegacyValues();
+  const values = { ...legacy.values, ...current };
+  const next = serializeEnv(values);
+  const previous = isFile ? fs.readFileSync(envPath, 'utf8') : '';
+  const created = previous ? [] : [envPath];
+  const updated = previous && previous !== next ? [envPath] : [];
+  if (previous !== next) fs.writeFileSync(envPath, next, { encoding: 'utf8', mode: 0o600 });
+  try { fs.chmodSync(envPath, 0o600); } catch {}
 
-  if (installedSkillNames.length === 0) {
-    return {
-      created: [],
-      updated: [],
-      synced: [],
-      conflicts: [],
-      skipped: true,
-      message: '[Aut_Sci_Write] No configurable skills found; skipped .env initialization.'
-    };
-  }
-
-  const { envBySkill, valuesByKey, conflicts } = readInstalledEnvValues(installedSkillNames);
-  const created = [];
-  const updated = [];
-  const synced = [];
-
-  ensureIgnoreEntry(path.join(ROOT_DIR, '.gitignore'), '.env');
-
-  for (const skillName of installedSkillNames) {
-    const skillDir = path.join(SKILLS_DIR, skillName);
-    const envPath = path.join(skillDir, '.env');
-    const gitignorePath = path.join(skillDir, '.gitignore');
-    const spec = SKILL_ENV_SPEC[skillName];
-    const values = { ...envBySkill[skillName] };
-    const existed = fs.existsSync(envPath);
-
-    ensureIgnoreEntry(gitignorePath, '.env');
-
-    for (const key of Object.keys(spec.vars)) {
-      if (!values[key] && valuesByKey[key]?.value) {
-        values[key] = valuesByKey[key].value;
-        synced.push(`${key}: ${valuesByKey[key].source} -> ${skillName}/.env`);
-      }
-    }
-
-    const next = serializeEnv(skillName, spec, values);
-    const previous = existed ? fs.readFileSync(envPath, 'utf8') : '';
-    if (!existed || previous !== next) {
-      fs.writeFileSync(envPath, next, 'utf8');
-      (existed ? updated : created).push(path.relative(ROOT_DIR, envPath));
-    }
-  }
-
-  let message = '[Aut_Sci_Write] Per-skill .env files are already initialized.';
-  if (created.length || updated.length || synced.length) {
-    message = '[Aut_Sci_Write] Per-skill .env initialization complete.';
-  }
-
+  const migrated = Object.keys(legacy.values).filter((key) => !current[key]);
   return {
     created,
     updated,
-    synced,
-    conflicts,
+    synced: migrated,
+    conflicts: legacy.conflicts,
     skipped: false,
-    message
+    envPath,
+    message: created.length || updated.length
+      ? '[Aut_Sci_Write] Unified environment initialization complete.'
+      : '[Aut_Sci_Write] Unified environment file is already initialized.',
   };
 }
 
 function printResult(result) {
   console.log(result.message);
-  if (result.created.length) {
-    console.log(`  Created: ${result.created.join(', ')}`);
-  }
-  if (result.updated.length) {
-    console.log(`  Updated: ${result.updated.join(', ')}`);
-  }
-  if (result.synced.length) {
-    console.log(`  Reused duplicate config: ${result.synced.join('; ')}`);
-  }
-  if (result.conflicts?.length) {
-    console.log(`  Warning: conflicting values for shared keys: ${result.conflicts.join('; ')}`);
-  }
-  console.log('  Notice: .env files may contain API keys. Do not commit, publish, or redistribute them.');
+  console.log(`  Config: ${result.envPath}`);
+  if (result.synced.length) console.log(`  Migrated legacy values: ${result.synced.join(', ')}`);
+  if (result.conflicts.length) console.log(`  Warning: ${result.conflicts.join('; ')}`);
+  console.log('  Notice: this file may contain API keys. Do not commit or redistribute it.');
 }
 
-if (path.resolve(process.argv[1] || '') === __filename) {
-  printResult(initializeSkillEnvs());
-}
+if (path.resolve(process.argv[1] || '') === __filename) printResult(initializeSkillEnvs());

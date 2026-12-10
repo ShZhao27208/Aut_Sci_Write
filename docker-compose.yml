@@ -10,10 +10,8 @@ services:
     volumes:
       # Input/output directory
       - ./data:/data
-      # Persist .env files (API keys)
-      - ./skills/sci-search/.env:/app/skills/sci-search/.env
-      - ./skills/sci-zotero/.env:/app/skills/sci-zotero/.env
-      - ./skills/sci-ppt/.env:/app/skills/sci-ppt/.env
+      # Persist the suite-wide configuration without requiring host files.
+      - aut-sci-config:/home/scientist/.aut_sci_write
 
     # Environment variables (can override .env files)
     environment:
@@ -22,8 +20,18 @@ services:
       - ZOTERO_USER_ID=${ZOTERO_USER_ID:-}
       - WOS_API_KEY=${WOS_API_KEY:-}
       - NCBI_API_KEY=${NCBI_API_KEY:-}
-      # Uncomment and fill these if you don't want to use .env files:
-      # - ANTHROPIC_API_KEY=your_key_here
+      - NCBI_EMAIL=${NCBI_EMAIL:-}
+      - NCBI_TOOL=${NCBI_TOOL:-sci-search}
+      - SCOPUS_API_KEY=${SCOPUS_API_KEY:-}
+      - SPRINGER_API_KEY=${SPRINGER_API_KEY:-}
+      - SPRINGER_OA_API_KEY=${SPRINGER_OA_API_KEY:-}
+      - SEMANTIC_SCHOLAR_API_KEY=${SEMANTIC_SCHOLAR_API_KEY:-}
+      - OPENALEX_EMAIL=${OPENALEX_EMAIL:-}
+      - ELSEVIER_API_KEY=${ELSEVIER_API_KEY:-}
+      - ELSEVIER_INSTTOKEN=${ELSEVIER_INSTTOKEN:-}
+      - IEEE_API_KEY=${IEEE_API_KEY:-}
+      - UNPAYWALL_EMAIL=${UNPAYWALL_EMAIL:-}
+      - ZOTERO_GROUP_ID=${ZOTERO_GROUP_ID:-}
 
     # Keep container running for interactive use
     stdin_open: true
@@ -46,3 +54,6 @@ services:
 networks:
   aut-sci-network:
     driver: bridge
+
+volumes:
+  aut-sci-config:

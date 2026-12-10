@@ -29,7 +29,7 @@
 |--------|----------|------------|
 | Python 环境 | 需要手动安装 3.10+ | 镜像自带，无需配置 |
 | Node.js 环境 | 需要手动安装 18+ | 镜像自带，无需配置 |
-| Tesseract OCR | Windows 需手动下载并配置路径 | 自动集成，开箱即用 |
+| 版面检测模型 | 模型随包内置，运行库经 pip 安装 | 预装，开箱即用 |
 | 依赖冲突 | 可能与系统其他项目冲突 | 完全隔离 |
 | 系统兼容性 | Windows/Mac/Linux 差异大 | 统一环境 |
 | 部署服务器 | 需重新配置环境 | 直接复制镜像 |
@@ -175,25 +175,22 @@ Docker 容器需要读取 API 密钥才能调用外部服务。
 mkdir -p data/input data/output
 ```
 
-### 初始化 .env 文件
+### 配置 API 密钥
 
 在项目根目录运行：
 
 ```bash
-# Windows (PowerShell/Git Bash)
-node init-env.js
-
-# 或者通过 Docker 运行（如果本地没有 Node.js）
-docker run --rm -v "$(pwd):/app" -w /app node:20 node init-env.js
+# 创建供 Compose 读取的宿主机环境文件
+cp .env.example .env
 ```
 
-这会在 `skills/sci-search/.env`、`skills/sci-zotero/.env`、`skills/sci-ppt/.env` 等位置创建配置文件模板。
+Compose 会把项目根目录 `.env` 中的值注入容器。容器还会把统一配置保存到命名卷 `aut-sci-config` 中的 `/home/scientist/.aut_sci_write/.env`。
 
 ### 填写 API 密钥
 
 #### 1. sci-search（文献检索）
 
-编辑 `skills/sci-search/.env`：
+编辑项目根目录的 `.env`：
 
 ```bash
 # Web of Science Starter API（可选，但强烈推荐）
@@ -209,7 +206,7 @@ NCBI_TOOL=sci-search
 
 #### 2. sci-zotero（文献管理）
 
-编辑 `skills/sci-zotero/.env`：
+继续编辑同一个项目根目录 `.env`：
 
 ```bash
 # Zotero API 密钥（必填）
@@ -225,27 +222,12 @@ ZOTERO_USER_ID=你的_Zotero_数字用户ID
 1. 登录 https://www.zotero.org/settings/keys
 2. 页面顶部会显示 "Your userID for use in API calls is XXXXXX"
 
-#### 3. sci-ppt（PPT 生成）
-
-编辑 `skills/sci-ppt/.env`：
-
-```bash
-# AI 解析 API（用于 PDF 转 PPT 工作流），选择其一即可
-
-# Claude API（推荐）
-ANTHROPIC_API_KEY=sk-ant-api03-...
-
-
-# 或 OpenAI API
-OPENAI_API_KEY=sk-...
-```
-
 ### 安全提示
 
 ⚠️ **重要**：
 - `.env` 文件包含敏感信息，**切勿提交到 Git 仓库**
 - 项目已在 `.gitignore` 中排除 `.env` 文件
-- Docker 容器会通过 volume 挂载读取这些文件（不会复制到镜像中）
+- Docker Compose 会注入项目根目录 `.env` 中的值，并用命名卷持久化统一配置目录
 
 ---
 
@@ -276,7 +258,7 @@ docker-compose build
  => [builder 5/6] RUN pip install --no-cache-dir --user -r requirements.txt
  => [builder 6/6] RUN npm install --production
  => [stage-1 1/8] FROM docker.io/library/python:3.11-slim
- => [stage-1 2/8] RUN apt-get update && apt-get install tesseract-ocr...
+ => [stage-1 2/8] RUN apt-get update && apt-get install curl...
  => [stage-1 3/8] RUN curl -fsSL https://deb.nodesource.com...
  => [stage-1 4/8] RUN useradd -m -u 1000 scientist...
  => [stage-1 5/8] COPY --from=builder --chown=scientist:scientist /root/.local...
@@ -338,7 +320,6 @@ docker-compose logs
 aut-sci-write  | [Aut_Sci_Write] Configuration status:
 aut-sci-write  |   ✓ sci-search: WOS_API_KEY configured
 aut-sci-write  |   ✓ sci-zotero: ZOTERO_API_KEY configured
-aut-sci-write  |   ✓ sci-ppt: ANTHROPIC_API_KEY configured
 aut-sci-write  |
 aut-sci-write  | [Aut_Sci_Write] Container ready.
 ```
@@ -360,13 +341,13 @@ docker-compose exec aut-sci-write bash
 python scripts/extract_core_insights.py /data/input/paper.pdf
 
 # 示例 2：检索文献
-python -m skills.sci_search.cli "perovskite solar cells high efficiency"
+python skills/sci-search/sci_search.py "perovskite solar cells high efficiency"
 
 # 示例 3：提取图片
-python -m skills.sci_figure.cli /data/input/paper.pdf --output /data/output/figures
+sh-sci-fig /data/input/paper.pdf --all -o /data/output/figures
 
 # 示例 4：生成 PPT
-python -m skills.sci_ppt.cli /data/input/paper.pdf --output /data/output/presentation.pptx
+aut-sci-ppt build /data/input/deck.json -o /data/output/presentation.pptx
 
 # 示例 5：Zotero 操作
 python scripts/zotero.py list
@@ -387,10 +368,10 @@ exit
 docker-compose exec aut-sci-write python scripts/extract_core_insights.py /data/input/paper.pdf
 
 # 搜索文献
-docker-compose exec aut-sci-write python -m skills.sci_search.cli "solid-state battery"
+docker-compose exec aut-sci-write python skills/sci-search/sci_search.py "solid-state battery"
 
 # 生成 HTML 报告
-docker-compose exec aut-sci-write python -m skills.sci_html.cli /data/input/paper.pdf --output /data/output/report.html
+docker-compose exec aut-sci-write python skills/sci-html/scripts/generate_html_deck.py paper /data/input/paper.pdf --output /data/output/report
 ```
 
 ### 文件路径说明
@@ -399,7 +380,7 @@ docker-compose exec aut-sci-write python -m skills.sci_html.cli /data/input/pape
 |-----------|----------|------|
 | `./data/input/` | `/data/input/` | 放置输入文件（PDF、文本等） |
 | `./data/output/` | `/data/output/` | 生成的输出文件 |
-| `./skills/sci-search/.env` | `/app/skills/sci-search/.env` | API 配置（已挂载） |
+| `aut-sci-config` 命名卷 | `/home/scientist/.aut_sci_write/` | 持久化的统一 API 配置 |
 
 **工作流程**：
 1. 将 PDF 文件放到项目根目录的 `data/input/` 文件夹
@@ -540,7 +521,7 @@ docker load -i aut-sci-write.tar
 
 **症状**：
 ```
-ERROR: Could not build wheels for opencv-python
+ERROR: Could not build wheels for <package>
 ```
 
 **原因**：某些 Python 包需要编译，可能缺少系统依赖
@@ -611,51 +592,29 @@ bash /app/docker-entrypoint.sh
 
 ---
 
-### 问题 6：Tesseract OCR 无法识别中文
-
-**症状**：
-提取子图标签时中文识别为乱码
-
-**解决方案**：
-
-容器已包含 `tesseract-ocr-chi-sim`（简体中文），但如果需要繁体中文或其他语言：
-
-修改 Dockerfile：
-```dockerfile
-RUN apt-get install -y \
-    tesseract-ocr \
-    tesseract-ocr-eng \
-    tesseract-ocr-chi-sim \
-    tesseract-ocr-chi-tra    # 添加繁体中文
-```
-
-重新构建镜像。
-
----
-
-### 问题 7：API 密钥不生效
+### 问题 6：API 密钥不生效
 
 **症状**：
 ```
 AuthenticationError: Invalid API key
 ```
 
-**原因**：`.env` 文件格式错误或未正确挂载
+**原因**：项目根目录 `.env` 格式错误、Compose 变量缺失，或持久化配置卷中存在旧值
 
 **检查步骤**：
 
 1. 验证 `.env` 文件格式（无多余空格、引号）：
 ```bash
-cat skills/sci-zotero/.env
+cat .env
 # 应该是：
 # ZOTERO_API_KEY=abc123
 # 而不是：
 # ZOTERO_API_KEY = "abc123"
 ```
 
-2. 验证文件已挂载到容器：
+2. 验证容器内统一配置文件：
 ```bash
-docker-compose exec aut-sci-write cat /app/skills/sci-zotero/.env
+docker-compose exec aut-sci-write cat /home/scientist/.aut_sci_write/.env
 ```
 
 3. 验证容器内环境变量：
@@ -665,7 +624,7 @@ docker-compose exec aut-sci-write env | grep API_KEY
 
 ---
 
-### 问题 8：磁盘空间不足
+### 问题 7：磁盘空间不足
 
 **症状**：
 ```
@@ -786,9 +745,7 @@ jobs:
 git clone https://github.com/ShZhao27208/Aut_Sci_Write.git
 cd Aut_Sci_Write
 
-# 配置 API 密钥
-node init-env.js
-# 编辑 skills/*/.env 文件
+# 在项目根目录 .env 中配置 API 密钥
 
 # 构建镜像
 docker-compose build

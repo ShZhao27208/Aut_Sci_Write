@@ -29,7 +29,7 @@
 |-----------|-------------------------|-------------------|
 | Python Environment | Manual install 3.10+ required | Built-in, no config needed |
 | Node.js Environment | Manual install 18+ required | Built-in, no config needed |
-| Tesseract OCR | Windows needs manual download and path config | Auto-integrated, out-of-the-box |
+| Layout model | Bundled ONNX model, runtime via pip | Preinstalled, out-of-the-box |
 | Dependency Conflicts | May conflict with other system projects | Completely isolated |
 | System Compatibility | Large differences across Windows/Mac/Linux | Unified environment |
 | Deploy to Server | Need to reconfigure environment | Direct image copy |
@@ -175,25 +175,22 @@ Docker containers need to read API keys to call external services.
 mkdir -p data/input data/output
 ```
 
-### Initialize .env Files
+### Configure API Keys
 
 Run in project root:
 
 ```bash
-# Windows (PowerShell/Git Bash)
-node init-env.js
-
-# Or run through Docker (if you don't have Node.js locally)
-docker run --rm -v "$(pwd):/app" -w /app node:20 node init-env.js
+# Create a host-side Compose environment file
+cp .env.example .env
 ```
 
-This creates config file templates at `skills/sci-search/.env`, `skills/sci-zotero/.env`, `skills/sci-ppt/.env`, etc.
+Compose passes values from the project-root `.env` into the container. The container also keeps a unified configuration file at `/home/scientist/.aut_sci_write/.env` in the `aut-sci-config` named volume.
 
 ### Fill in API Keys
 
 #### 1. sci-search (Literature Search)
 
-Edit `skills/sci-search/.env`:
+Edit the project-root `.env`:
 
 ```bash
 # Web of Science Starter API (optional but strongly recommended)
@@ -209,7 +206,7 @@ NCBI_TOOL=sci-search
 
 #### 2. sci-zotero (Reference Management)
 
-Edit `skills/sci-zotero/.env`:
+Continue editing the same project-root `.env`:
 
 ```bash
 # Zotero API key (required)
@@ -225,27 +222,12 @@ ZOTERO_USER_ID=your_Zotero_numeric_user_ID
 1. Login to https://www.zotero.org/settings/keys
 2. At the top of the page you'll see "Your userID for use in API calls is XXXXXX"
 
-#### 3. sci-ppt (PPT Generation)
-
-Edit `skills/sci-ppt/.env`:
-
-```bash
-# AI parsing API (for PDF to PPT workflow), choose one
-
-# Claude API (recommended)
-ANTHROPIC_API_KEY=sk-ant-api03-...
-
-
-# Or OpenAI API
-OPENAI_API_KEY=sk-...
-```
-
 ### Security Notice
 
 ⚠️ **Important**:
 - `.env` files contain sensitive information, **never commit to Git repository**
 - Project already excludes `.env` files in `.gitignore`
-- Docker container reads these files via volume mounts (not copied into image)
+- Docker Compose injects project-root `.env` values, and the unified config directory is persisted in a named volume
 
 ---
 
@@ -276,7 +258,7 @@ You'll see output like:
  => [builder 5/6] RUN pip install --no-cache-dir --user -r requirements.txt
  => [builder 6/6] RUN npm install --production
  => [stage-1 1/8] FROM docker.io/library/python:3.11-slim
- => [stage-1 2/8] RUN apt-get update && apt-get install tesseract-ocr...
+ => [stage-1 2/8] RUN apt-get update && apt-get install curl...
  => [stage-1 3/8] RUN curl -fsSL https://deb.nodesource.com...
  => [stage-1 4/8] RUN useradd -m -u 1000 scientist...
  => [stage-1 5/8] COPY --from=builder --chown=scientist:scientist /root/.local...
@@ -338,7 +320,6 @@ You should see output like:
 aut-sci-write  | [Aut_Sci_Write] Configuration status:
 aut-sci-write  |   ✓ sci-search: WOS_API_KEY configured
 aut-sci-write  |   ✓ sci-zotero: ZOTERO_API_KEY configured
-aut-sci-write  |   ✓ sci-ppt: ANTHROPIC_API_KEY configured
 aut-sci-write  |
 aut-sci-write  | [Aut_Sci_Write] Container ready.
 ```
@@ -360,13 +341,13 @@ Now you're inside the container and can run commands directly:
 python scripts/extract_core_insights.py /data/input/paper.pdf
 
 # Example 2: Search literature
-python -m skills.sci_search.cli "perovskite solar cells high efficiency"
+python skills/sci-search/sci_search.py "perovskite solar cells high efficiency"
 
 # Example 3: Extract figures
-python -m skills.sci_figure.cli /data/input/paper.pdf --output /data/output/figures
+sh-sci-fig /data/input/paper.pdf --all -o /data/output/figures
 
 # Example 4: Generate PPT
-python -m skills.sci_ppt.cli /data/input/paper.pdf --output /data/output/presentation.pptx
+aut-sci-ppt build /data/input/deck.json -o /data/output/presentation.pptx
 
 # Example 5: Zotero operations
 python scripts/zotero.py list
@@ -387,10 +368,10 @@ Without entering container, run directly:
 docker-compose exec aut-sci-write python scripts/extract_core_insights.py /data/input/paper.pdf
 
 # Search literature
-docker-compose exec aut-sci-write python -m skills.sci_search.cli "solid-state battery"
+docker-compose exec aut-sci-write python skills/sci-search/sci_search.py "solid-state battery"
 
 # Generate HTML report
-docker-compose exec aut-sci-write python -m skills.sci_html.cli /data/input/paper.pdf --output /data/output/report.html
+docker-compose exec aut-sci-write python skills/sci-html/scripts/generate_html_deck.py paper /data/input/paper.pdf --output /data/output/report
 ```
 
 ### File Path Description
@@ -399,7 +380,7 @@ docker-compose exec aut-sci-write python -m skills.sci_html.cli /data/input/pape
 |-----------|---------------|---------|
 | `./data/input/` | `/data/input/` | Place input files (PDFs, text, etc.) |
 | `./data/output/` | `/data/output/` | Generated output files |
-| `./skills/sci-search/.env` | `/app/skills/sci-search/.env` | API config (mounted) |
+| `aut-sci-config` named volume | `/home/scientist/.aut_sci_write/` | Persistent unified API configuration |
 
 **Workflow**:
 1. Place PDF files in project root's `data/input/` folder
@@ -540,7 +521,7 @@ docker load -i aut-sci-write.tar
 
 **Symptom**:
 ```
-ERROR: Could not build wheels for opencv-python
+ERROR: Could not build wheels for <package>
 ```
 
 **Cause**: Some Python packages need compilation, may lack system dependencies
@@ -611,51 +592,29 @@ bash /app/docker-entrypoint.sh
 
 ---
 
-### Issue 6: Tesseract OCR Can't Recognize Chinese
-
-**Symptom**:
-Chinese characters in sub-figure labels appear as gibberish
-
-**Solution**:
-
-Container already includes `tesseract-ocr-chi-sim` (Simplified Chinese), but if you need Traditional Chinese or other languages:
-
-Modify Dockerfile:
-```dockerfile
-RUN apt-get install -y \
-    tesseract-ocr \
-    tesseract-ocr-eng \
-    tesseract-ocr-chi-sim \
-    tesseract-ocr-chi-tra    # Add Traditional Chinese
-```
-
-Rebuild image.
-
----
-
-### Issue 7: API Key Not Working
+### Issue 6: API Key Not Working
 
 **Symptom**:
 ```
 AuthenticationError: Invalid API key
 ```
 
-**Cause**: .env file format error or not properly mounted
+**Cause**: project-root `.env` format error, missing Compose variable, or stale value in the persistent configuration volume
 
 **Check Steps**:
 
 1. Verify .env file format (no extra spaces, quotes):
 ```bash
-cat skills/sci-zotero/.env
+cat .env
 # Should be:
 # ZOTERO_API_KEY=abc123
 # Not:
 # ZOTERO_API_KEY = "abc123"
 ```
 
-2. Verify file is mounted to container:
+2. Verify the unified file in the container:
 ```bash
-docker-compose exec aut-sci-write cat /app/skills/sci-zotero/.env
+docker-compose exec aut-sci-write cat /home/scientist/.aut_sci_write/.env
 ```
 
 3. Verify environment variables in container:
@@ -665,7 +624,7 @@ docker-compose exec aut-sci-write env | grep API_KEY
 
 ---
 
-### Issue 8: Insufficient Disk Space
+### Issue 7: Insufficient Disk Space
 
 **Symptom**:
 ```
@@ -786,9 +745,8 @@ jobs:
 git clone https://github.com/ShZhao27208/Aut_Sci_Write.git
 cd Aut_Sci_Write
 
-# Configure API keys
-node init-env.js
-# Edit skills/*/.env files
+# Configure API keys in the Compose environment file
+# Edit .env in the project root
 
 # Build image
 docker-compose build
