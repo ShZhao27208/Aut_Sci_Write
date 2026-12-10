@@ -29,7 +29,15 @@ from typing import Any
 
 import requests
 from bs4 import BeautifulSoup
-from config import DATA_DIR, WEBVPN_DEFAULT_IV, WEBVPN_DEFAULT_KEY, load_config, resolve_school, update_config
+from config import (
+    DATA_DIR,
+    WEBVPN_DEFAULT_IV,
+    WEBVPN_DEFAULT_KEY,
+    is_valid_pdf_file,
+    load_config,
+    resolve_school,
+    update_config,
+)
 
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -356,7 +364,7 @@ def download_cnki(
     safe_name = re.sub(r'[^\w\-.]', '_', filename[:60]) if is_url else filename
     output_path = target_dir / f"cnki_{safe_name}.pdf"
 
-    if output_path.exists() and output_path.stat().st_size >= 10_000:
+    if is_valid_pdf_file(output_path):
         return {"success": True, "filename": filename, "file": str(output_path), "source": "local_cache"}
 
     # Build detail page URL

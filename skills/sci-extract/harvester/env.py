@@ -34,7 +34,7 @@ except ImportError:  # pragma: no cover - standalone fallback
         return env
 
     def get_env_value(name: str, default: str = "") -> str:
-        return load_env().get(name) or os.environ.get(name, default)
+        return os.environ.get(name) or load_env().get(name) or default
 
 
 # Every credential sci-extract can make use of, grouped by the source it unlocks.
@@ -65,8 +65,8 @@ def _env_snapshot() -> dict[str, str]:
 
 
 def key(name: str, default: str = "") -> str:
-    """Read one credential: unified .env first, then process environment."""
-    return (_env_snapshot().get(name) or os.environ.get(name, default) or "").strip()
+    """Read one credential: process environment first, then unified .env."""
+    return (os.environ.get(name) or _env_snapshot().get(name) or default or "").strip()
 
 
 def has(name: str) -> bool:

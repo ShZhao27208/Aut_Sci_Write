@@ -30,8 +30,9 @@ _DOI_URL_PREFIXES = (
     "DOI:",
 )
 
-# Trailing punctuation that gets pasted along with a DOI but is never part of it.
-_DOI_TRAILING = ".,;)]}>'\""
+# Punctuation commonly pasted after a DOI. Semicolons and angle brackets are
+# intentionally absent because legacy SICI DOIs can contain them at the end.
+_DOI_TRAILING = ".,]}'\""
 
 
 @dataclass
@@ -67,7 +68,13 @@ def normalize_doi(text: str) -> str:
             break
     candidate = candidate.strip().rstrip(_DOI_TRAILING)
     match = _DOI_RE.search(candidate)
-    return match.group(1).rstrip(_DOI_TRAILING) if match else ""
+    if not match:
+        return ""
+    doi = match.group(1).rstrip(_DOI_TRAILING)
+    # Remove citation wrapper parentheses without damaging balanced DOI content.
+    while doi.endswith(")") and doi.count(")") > doi.count("("):
+        doi = doi[:-1].rstrip(_DOI_TRAILING)
+    return doi
 
 
 def classify(text: str) -> PaperRef:

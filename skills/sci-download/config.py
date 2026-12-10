@@ -12,6 +12,7 @@ import os
 import re
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit, urlunsplit
 
 _SCRIPT_DIR = Path(__file__).resolve().parent
 
@@ -40,6 +41,7 @@ ENV_KEYS = [
     "IEEE_API_KEY",
     "UNPAYWALL_EMAIL",
     "NCBI_API_KEY",
+    "NCBI_EMAIL",
     "SEMANTIC_SCHOLAR_API_KEY",
 ]
 
@@ -56,6 +58,7 @@ IEEE_API_KEY=
 UNPAYWALL_EMAIL=
 # NCBI/PubMed: https://www.ncbi.nlm.nih.gov/account/settings/ (free)
 NCBI_API_KEY=
+NCBI_EMAIL=
 # Semantic Scholar (optional, for higher rate limits): https://www.semanticscholar.org/product/api#api-key
 SEMANTIC_SCHOLAR_API_KEY=
 """
@@ -70,6 +73,7 @@ _ENV_TO_CONFIG = {
     "IEEE_API_KEY": "ieee_api_key",
     "UNPAYWALL_EMAIL": "unpaywall_email",
     "NCBI_API_KEY": "ncbi_api_key",
+    "NCBI_EMAIL": "ncbi_email",
     "SEMANTIC_SCHOLAR_API_KEY": "semantic_scholar_api_key",
 }
 
@@ -80,6 +84,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "ieee_api_key": "",
     "unpaywall_email": "",
     "ncbi_api_key": "",
+    "ncbi_email": "",
     "semantic_scholar_api_key": "",
     "webvpn_school": "",
     "webvpn_host": "",
@@ -89,6 +94,17 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "proxy": "",
     "cookie_file": str(DATA_DIR / "webvpn_cookies.json"),
 }
+
+
+def is_valid_pdf_file(path: Path, min_size: int = 10_000) -> bool:
+    """Return whether a cached file is large enough and has a PDF signature."""
+    try:
+        if not path.is_file() or path.stat().st_size < min_size:
+            return False
+        with path.open("rb") as handle:
+            return handle.read(5) == b"%PDF-"
+    except OSError:
+        return False
 
 
 def _parse_env(path: Path) -> dict[str, str]:
@@ -143,10 +159,54 @@ def load_config() -> dict[str, Any]:
             pass
     env = _parse_env(ENV_FILE)
     for env_key, config_key in _ENV_TO_CONFIG.items():
-        val = env.get(env_key, "")
+        val = os.environ.get(env_key, "") or env.get(env_key, "")
         if val:
             config[config_key] = val
+    config["proxy"] = _effective_proxy(str(config.get("proxy") or ""))
     return config
+
+
+def _effective_proxy(configured: str) -> str:
+    """Prefer the live WSL/environment proxy over a stale loopback setting."""
+    environment = (
+        os.environ.get("HTTPS_PROXY")
+        or os.environ.get("https_proxy")
+        or os.environ.get("HTTP_PROXY")
+        or os.environ.get("http_proxy")
+        or ""
+    ).strip()
+    configured = configured.strip()
+    if not configured:
+        return environment
+    if environment and _is_loopback_proxy(configured) and not _is_loopback_proxy(environment):
+        return environment
+    return configured
+
+
+def _is_loopback_proxy(value: str) -> bool:
+    hostname = urlsplit(value if "://" in value else f"http://{value}").hostname
+    return hostname in {"localhost", "127.0.0.1", "::1"}
+
+
+def scrub_error(error: object) -> str:
+    """Remove credentials and query strings from request exception text."""
+    text = str(error)
+    url_pattern = re.compile(r"https?://[^\s'\"<>]+")
+
+    def clean(match: re.Match[str]) -> str:
+        value = match.group(0)
+        trailing = ""
+        while value and value[-1] in "),.;]":
+            trailing = value[-1] + trailing
+            value = value[:-1]
+        parts = urlsplit(value)
+        host = parts.hostname or ""
+        if parts.port:
+            host = f"{host}:{parts.port}"
+        safe = urlunsplit((parts.scheme, host, parts.path, "", ""))
+        return safe + trailing
+
+    return url_pattern.sub(clean, text)
 
 
 def save_config(config: dict[str, Any]) -> None:

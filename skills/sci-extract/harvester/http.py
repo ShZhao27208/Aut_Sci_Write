@@ -7,6 +7,8 @@ never leak into an error message or a saved log.
 from __future__ import annotations
 
 import time
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 from typing import Any
 
 import requests
@@ -41,7 +43,33 @@ _last_request_at: dict[str, float] = {}
 
 
 class FetchError(RuntimeError):
-    """A request failed in a way the caller should surface but survive."""
+    """A classified request failure that callers can surface or fall back from."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        category: str = "request_failed",
+        status: int | None = None,
+        url: str = "",
+        retry_after: int | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.category = category
+        self.status = status
+        self.url = url
+        self.retry_after = retry_after
+
+    def diagnostic(self) -> str:
+        bits = [self.category]
+        if self.status is not None:
+            bits.append(f"HTTP {self.status}")
+        if self.retry_after is not None:
+            bits.append(f"retry-after={self.retry_after}s")
+        detail = str(self).strip()
+        if detail:
+            bits.append(detail)
+        return ": ".join(bits)
 
 
 def _scrub(text: str) -> str:
@@ -85,8 +113,8 @@ def request(
 ) -> requests.Response | None:
     """GET a URL with retry and throttling.
 
-    Returns None for 401/403/404 (missing or gated content, an expected outcome)
-    and raises FetchError only when the request could not be completed at all.
+    Returns None only for 404/410 when ``allow_404`` is enabled. Authentication,
+    access, quota, representation and transport failures retain a category.
     """
     host = requests.utils.urlparse(url).netloc
     merged = dict(headers or {})
@@ -100,28 +128,51 @@ def request(
             response = _SHARED.get(
                 url, params=params, headers=merged, timeout=timeout, allow_redirects=True
             )
+        except requests.Timeout as exc:
+            last_error = _scrub(str(exc))
+            category = "timeout"
+            time.sleep(BACKOFF_BASE**attempt)
+            continue
         except requests.RequestException as exc:
             last_error = _scrub(str(exc))
+            category = "network_error"
             time.sleep(BACKOFF_BASE**attempt)
             continue
 
         if response.status_code in (401, 403, 404, 410):
-            if allow_404:
+            if allow_404 and response.status_code in (404, 410):
                 return None
-            raise FetchError(f"{response.status_code} for {_scrub(url)}")
+            failure_category = {
+                401: "auth_failed",
+                403: "no_access",
+                404: "not_found",
+                410: "not_found",
+            }[response.status_code]
+            raise FetchError(
+                f"{response.status_code} for {_scrub(url)}",
+                category=failure_category,
+                status=response.status_code,
+                url=_scrub(response.url or url),
+            )
 
         if response.status_code == 429 or response.status_code >= 500:
             last_error = f"HTTP {response.status_code}"
+            category = "rate_limited" if response.status_code == 429 else "transient_http"
             retry_after = response.headers.get("Retry-After")
-            if (retry_after or "").isdigit():
-                delay = float(retry_after)
+            parsed_retry_after = _parse_retry_after(retry_after)
+            if parsed_retry_after is not None:
+                delay = float(parsed_retry_after)
                 if delay > RETRY_AFTER_CEILING:
                     # A quota that resets hours from now cannot be waited out, so
                     # sleeping the ceiling three times only delays the same
                     # failure. Report it in terms the caller can act on.
                     raise FetchError(
                         f"HTTP 429 for {_scrub(url)}: quota exhausted, "
-                        f"server asks for {int(delay)}s"
+                        f"server asks for {int(delay)}s",
+                        category="rate_limited",
+                        status=429,
+                        url=_scrub(response.url or url),
+                        retry_after=int(delay),
                     )
             elif response.status_code == 429:
                 # Rate limits need real breathing room, not a sub-second retry.
@@ -132,29 +183,98 @@ def request(
             continue
 
         if not response.ok:
-            raise FetchError(f"HTTP {response.status_code} for {_scrub(url)}")
+            category = (
+                "unsupported_representation"
+                if response.status_code in (406, 415)
+                else "http_error"
+            )
+            raise FetchError(
+                f"HTTP {response.status_code} for {_scrub(url)}",
+                category=category,
+                status=response.status_code,
+                url=_scrub(response.url or url),
+            )
 
         return response
 
-    raise FetchError(f"request failed after {MAX_RETRIES} attempts: {last_error}")
+    raise FetchError(
+        f"request failed after {MAX_RETRIES} attempts: {last_error}",
+        category=locals().get("category", "request_failed"),
+        url=_scrub(url),
+    )
 
 
-def get_json(url: str, **kwargs) -> dict | None:
-    """GET and parse JSON, tolerating a non-JSON body by returning None."""
+def get_json(
+    url: str,
+    *,
+    required_keys: tuple[str, ...] = (),
+    strict: bool = False,
+    **kwargs,
+) -> dict | None:
+    """GET a JSON object, optionally requiring a stable response contract."""
     kwargs.setdefault("accept", "application/json")
     response = request(url, **kwargs)
     if response is None:
         return None
+    content_type = (response.headers.get("Content-Type") or "").lower()
+    if strict and content_type and "json" not in content_type:
+        raise FetchError(
+            f"expected JSON but received {content_type}",
+            category="invalid_content_type",
+            status=response.status_code,
+            url=_scrub(response.url),
+        )
     try:
-        return response.json()
-    except ValueError:
-        return None
+        payload = response.json()
+    except ValueError as exc:
+        if not strict:
+            return None
+        raise FetchError(
+            "response body is not valid JSON",
+            category="invalid_json",
+            status=response.status_code,
+            url=_scrub(response.url),
+        ) from exc
+    if not isinstance(payload, dict):
+        if not strict:
+            return None
+        raise FetchError(
+            "JSON root is not an object",
+            category="schema_mismatch",
+            status=response.status_code,
+            url=_scrub(response.url),
+        )
+    missing = [key for key in required_keys if key not in payload]
+    if missing:
+        raise FetchError(
+            f"JSON response is missing required keys: {', '.join(missing)}",
+            category="schema_mismatch",
+            status=response.status_code,
+            url=_scrub(response.url),
+        )
+    return payload
 
 
-def get_text(url: str, **kwargs) -> str | None:
+def get_text(
+    url: str,
+    *,
+    content_types: tuple[str, ...] = (),
+    strict: bool = False,
+    **kwargs,
+) -> str | None:
     response = request(url, **kwargs)
     if response is None:
         return None
+    content_type = (response.headers.get("Content-Type") or "").lower()
+    if strict and content_types and content_type and not any(
+        expected in content_type for expected in content_types
+    ):
+        raise FetchError(
+            f"unexpected content type: {content_type}",
+            category="invalid_content_type",
+            status=response.status_code,
+            url=_scrub(response.url),
+        )
     response.encoding = response.encoding or "utf-8"
     return response.text
 
@@ -167,3 +287,22 @@ def get_bytes(url: str, **kwargs) -> bytes | None:
 def scrub(text: str) -> str:
     """Public wrapper so callers can sanitize their own messages."""
     return _scrub(text)
+
+
+def _parse_retry_after(value: str | None) -> int | None:
+    if not value:
+        return None
+    normalized = value.strip()
+    if not normalized:
+        return None
+    try:
+        return max(0, int(float(normalized)))
+    except ValueError:
+        pass
+    try:
+        parsed = parsedate_to_datetime(normalized)
+    except (TypeError, ValueError, IndexError):
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=UTC)
+    return max(0, int((parsed - datetime.now(UTC)).total_seconds()))

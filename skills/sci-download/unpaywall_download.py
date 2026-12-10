@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 import requests
-from config import load_config
+from config import is_valid_pdf_file, load_config, scrub_error
 
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -71,7 +71,7 @@ def download_unpaywall(
     target_dir.mkdir(parents=True, exist_ok=True)
     output_path = target_dir / f"{_safe_filename(doi)}.pdf"
 
-    if output_path.exists() and output_path.stat().st_size >= MIN_PDF_SIZE:
+    if is_valid_pdf_file(output_path, MIN_PDF_SIZE):
         return {"success": True, "doi": doi, "file": str(output_path), "source": "local_cache"}
 
     session = _get_session(config)
@@ -80,7 +80,7 @@ def download_unpaywall(
     try:
         resp = session.get(api_url, params={"email": email}, timeout=15)
     except requests.RequestException as e:
-        return {"success": False, "doi": doi, "source": "Unpaywall", "error": f"Request failed: {e}"}
+        return {"success": False, "doi": doi, "source": "Unpaywall", "error": f"Request failed: {scrub_error(e)}"}
 
     if resp.status_code == 404:
         return {"success": False, "doi": doi, "source": "Unpaywall", "error": "DOI not found in Unpaywall"}
@@ -104,7 +104,7 @@ def download_unpaywall(
     try:
         pdf_resp = session.get(pdf_url, timeout=30, allow_redirects=True)
     except requests.RequestException as e:
-        return {"success": False, "doi": doi, "source": "Unpaywall", "error": f"PDF download failed: {e}", "oa_url": pdf_url}
+        return {"success": False, "doi": doi, "source": "Unpaywall", "error": f"PDF download failed: {scrub_error(e)}", "oa_url": pdf_url}
 
     if pdf_resp.status_code != 200:
         return {"success": False, "doi": doi, "source": "Unpaywall", "error": f"PDF HTTP {pdf_resp.status_code}", "oa_url": pdf_url}

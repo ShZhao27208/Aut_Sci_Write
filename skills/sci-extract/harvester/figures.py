@@ -199,7 +199,10 @@ def _from_pdf(
 ) -> None:
     """Fallback: pull embedded raster images out of the PDF with PyMuPDF."""
     try:
-        import fitz  # PyMuPDF
+        try:
+            import pymupdf as fitz
+        except ImportError:  # PyMuPDF < 1.24 exposes only the legacy module name.
+            import fitz
     except ImportError:
         report.notes.append("PyMuPDF not installed; PDF figure fallback unavailable")
         return
@@ -252,13 +255,21 @@ def _from_pdf(
         print(f"  [figure] PDF fallback recovered {saved} images", flush=True)
 
 
-def download_pdf(url: str, target: Path) -> Path | None:
+def download_pdf(
+    url: str,
+    target: Path,
+    *,
+    headers: dict[str, str] | None = None,
+    params: dict[str, str] | None = None,
+) -> Path | None:
     """Fetch the PDF itself, kept alongside the markdown for source checking."""
     try:
-        payload = http.get_bytes(url)
+        payload = http.get_bytes(
+            url, headers=headers or {}, params=params or {}, allow_404=False
+        )
     except http.FetchError:
         return None
-    if not payload or not payload[:5].startswith(b"%PDF"):
+    if not payload or len(payload) < 10_000 or not payload.startswith(b"%PDF-"):
         return None
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_bytes(payload)

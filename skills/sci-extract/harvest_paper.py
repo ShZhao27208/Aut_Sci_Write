@@ -33,7 +33,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from harvester import env, figures, fulltext, identify, jats, metadata, render
+from harvester import env, figures, fulltext, identify, jats, metadata, pdf_text, render
 
 DEFAULT_OUTPUT_DIR = "sci_extract_out"
 SKILL_MD = Path(__file__).resolve().parent / "SKILL.md"
@@ -56,11 +56,12 @@ class HarvestOutcome:
     has_xml: bool = False
     has_pdf: bool = False
     stale_analysis: bool = False
+    status: str = "failed"
     error: str = ""
 
     @property
     def ok(self) -> bool:
-        return self.directory is not None and not self.error
+        return self.status in ("complete", "degraded", "limited") and not self.error
 
 
 def harvest(
@@ -106,7 +107,7 @@ def harvest(
     outcome.fulltext_source = text.source
 
     doc = None
-    if text.found and text.xml:
+    if text.xml_found:
         doc = jats.parse(text.xml, text.format)
         outcome.body_words = doc.body_word_count()
         if verbose:
@@ -121,14 +122,37 @@ def harvest(
 
     pdf_path: Path | None = None
     if not skip_pdf:
-        for pdf_url in fulltext.resolve_pdf_urls(meta):
-            pdf_path = figures.download_pdf(pdf_url, directory / render.PDF_NAME)
+        for candidate in fulltext.resolve_pdf_candidates(text):
+            pdf_path = figures.download_pdf(
+                candidate.url,
+                directory / render.PDF_NAME,
+                headers=candidate.headers,
+                params=candidate.params,
+            )
             if verbose:
                 print(
-                    f"[pdf] {'saved' if pdf_path else 'unavailable'}: {pdf_url}",
+                    f"[pdf/{candidate.source}] "
+                    f"{'saved' if pdf_path else 'unavailable'}: {candidate.url}",
                     flush=True,
                 )
             if pdf_path:
+                if doc is None or not doc.has_body():
+                    pdf_doc = pdf_text.parse(
+                        pdf_path,
+                        expected_doi=meta.doi,
+                        expected_page_count=pdf_text.expected_pages(meta.pages),
+                    )
+                    if pdf_doc.has_body():
+                        doc = pdf_doc
+                        outcome.body_words = pdf_doc.body_word_count()
+                        text.mark_pdf_retrieved(
+                            candidate, partial=pdf_doc.schema == "pdf-partial"
+                        )
+                    else:
+                        text.errors[candidate.source] = "; ".join(pdf_doc.parse_errors)
+                        pdf_path.unlink(missing_ok=True)
+                        pdf_path = None
+                        continue
                 break
 
     report = None
@@ -161,6 +185,13 @@ def harvest(
     outcome.has_xml = result.xml is not None
     outcome.has_pdf = pdf_path is not None
     outcome.stale_analysis = result.stale_analysis
+    if doc is not None and doc.has_body():
+        if text.pdf_partial:
+            outcome.status = "limited"
+        else:
+            outcome.status = "complete" if text.xml_found else "degraded"
+    else:
+        outcome.status = "limited"
     return outcome
 
 
@@ -294,7 +325,7 @@ def _report(outcome: HarvestOutcome) -> None:
         parts.append(f"XML ({outcome.fulltext_source})")
     if outcome.has_pdf:
         parts.append("PDF")
-    print(f"OK      {outcome.directory}")
+    print(f"{outcome.status.upper():8} {outcome.directory}")
     print(f"        {outcome.title[:88]}")
     print(f"        {', '.join(parts)}")
     if outcome.stale_analysis:
@@ -384,7 +415,8 @@ def main() -> int:
             f"\nNext: read each {render.PROMPT_NAME} and write {render.ANALYSIS_NAME} "
             "in that directory."
         )
-    return 0 if succeeded else 1
+    complete = [o for o in succeeded if o.status in ("complete", "degraded")]
+    return 0 if complete else 1
 
 
 def _show_sources() -> int:

@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 import requests
-from config import load_config
+from config import is_valid_pdf_file, load_config, scrub_error
 
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -62,7 +62,7 @@ def search_s2(
     try:
         resp = session.get(url, params=params, timeout=20)
     except requests.RequestException as e:
-        return {"success": False, "error": f"Request failed: {e}"}
+        return {"success": False, "error": f"Request failed: {scrub_error(e)}"}
 
     if resp.status_code == 429:
         return {"success": False, "error": "Rate limited (429) — wait a moment and retry"}
@@ -119,7 +119,7 @@ def download_s2(
     try:
         resp = session.get(url, params=params, timeout=15)
     except requests.RequestException as e:
-        return {"success": False, "identifier": identifier, "source": "SemanticScholar", "error": f"Request failed: {e}"}
+        return {"success": False, "identifier": identifier, "source": "SemanticScholar", "error": f"Request failed: {scrub_error(e)}"}
 
     if resp.status_code == 404:
         return {"success": False, "identifier": identifier, "source": "SemanticScholar", "error": "Paper not found"}
@@ -145,13 +145,13 @@ def download_s2(
     target_dir.mkdir(parents=True, exist_ok=True)
     output_path = target_dir / f"{_safe_filename(doi or identifier)}.pdf"
 
-    if output_path.exists() and output_path.stat().st_size >= MIN_PDF_SIZE:
+    if is_valid_pdf_file(output_path, MIN_PDF_SIZE):
         return {"success": True, "identifier": identifier, "file": str(output_path), "source": "local_cache"}
 
     try:
         pdf_resp = session.get(pdf_url, timeout=30, allow_redirects=True)
     except requests.RequestException as e:
-        return {"success": False, "identifier": identifier, "source": "SemanticScholar", "error": f"PDF download failed: {e}"}
+        return {"success": False, "identifier": identifier, "source": "SemanticScholar", "error": f"PDF download failed: {scrub_error(e)}"}
 
     if pdf_resp.status_code != 200:
         return {"success": False, "identifier": identifier, "source": "SemanticScholar", "error": f"PDF HTTP {pdf_resp.status_code}"}

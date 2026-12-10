@@ -9,8 +9,10 @@ indexed citation counts, Springer and Elsevier for publisher-side detail.
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from typing import Any
+from urllib.parse import quote, urlparse
 
 from . import env, http
 from .identify import PaperRef, normalize_doi
@@ -24,7 +26,7 @@ ARXIV_API = "https://export.arxiv.org/api/query"
 WOS_API = "https://api.clarivate.com/apis/wos-starter/v1/documents"
 SCOPUS_API = "https://api.elsevier.com/content/abstract/doi"
 SPRINGER_META_API = "https://api.springernature.com/meta/v2/json"
-ELSEVIER_API = "https://api.elsevier.com/content/article/doi"
+ELSEVIER_ABSTRACT_API = "https://api.elsevier.com/content/abstract/doi"
 
 
 @dataclass
@@ -79,12 +81,14 @@ class PaperMetadata:
     pmid: str = ""
     pmcid: str = ""
     arxiv_id: str = ""
+    pii: str = ""
     scopus_id: str = ""
     wos_uid: str = ""
     citation_counts: dict[str, int] = field(default_factory=dict)
     reference_count: int = 0
     references: list[dict[str, str]] = field(default_factory=list)
     urls: dict[str, str] = field(default_factory=dict)
+    fulltext_links: list[dict[str, str]] = field(default_factory=list)
     tldr: str = ""
     sources_consulted: list[str] = field(default_factory=list)
     source_errors: dict[str, str] = field(default_factory=dict)
@@ -148,6 +152,7 @@ class PaperMetadata:
                 "pmid": self.pmid,
                 "pmcid": self.pmcid,
                 "arxiv_id": self.arxiv_id,
+                "pii": self.pii,
                 "scopus_id": self.scopus_id,
                 "wos_uid": self.wos_uid,
             },
@@ -155,6 +160,7 @@ class PaperMetadata:
             "reference_count": self.reference_count,
             "references": self.references,
             "urls": self.urls,
+            "fulltext_links": self.fulltext_links,
             "tldr": self.tldr,
             "sources_consulted": self.sources_consulted,
             "source_errors": self.source_errors,
@@ -210,10 +216,26 @@ def _date_from_parts(parts: Any) -> str:
 
 def fetch_crossref(doi: str, meta: PaperMetadata) -> None:
     """Authoritative bibliographic record: title, journal, pagination, dates."""
-    payload = http.get_json(f"{CROSSREF_API}/{doi}", params=_crossref_params())
+    payload = http.get_json(
+        f"{CROSSREF_API}/{quote(doi, safe='')}",
+        params=_crossref_params(),
+        required_keys=("message",),
+        strict=True,
+        allow_404=False,
+    )
     if not payload or "message" not in payload:
         return
     work = payload["message"]
+    if not isinstance(work, dict):
+        raise http.FetchError(
+            "Crossref message is not an object", category="schema_mismatch"
+        )
+    observed_doi = normalize_doi(work.get("DOI") or "")
+    if observed_doi and observed_doi.lower() != doi.lower():
+        raise http.FetchError(
+            "Crossref response DOI does not match the requested DOI",
+            category="identity_mismatch",
+        )
     meta.raw_by_source["crossref"] = work
     meta.sources_consulted.append("crossref")
 
@@ -266,6 +288,17 @@ def fetch_crossref(doi: str, meta: PaperMetadata) -> None:
 
     if work.get("URL"):
         meta.urls.setdefault("doi", work["URL"])
+    for link in work.get("link") or []:
+        if not isinstance(link, dict) or not link.get("URL"):
+            continue
+        candidate = {
+            "url": str(link["URL"]),
+            "content_type": str(link.get("content-type") or ""),
+            "content_version": str(link.get("content-version") or ""),
+            "source": "crossref",
+        }
+        if candidate not in meta.fulltext_links:
+            meta.fulltext_links.append(candidate)
     _collect_crossref_references(work, meta)
 
 
@@ -780,12 +813,22 @@ def fetch_springer(doi: str, meta: PaperMetadata) -> None:
     if not api_key:
         return
     payload = http.get_json(
-        SPRINGER_META_API, params={"q": f"doi:{doi}", "api_key": api_key, "p": "1"}
+        SPRINGER_META_API,
+        params={"q": f"doi:{doi}", "api_key": api_key, "p": "1"},
+        required_keys=("records",),
+        strict=True,
+        allow_404=False,
     )
     records = (payload or {}).get("records") or []
     if not records:
         return
     record = records[0]
+    observed_doi = normalize_doi(record.get("doi") or "")
+    if observed_doi and observed_doi.lower() != doi.lower():
+        raise http.FetchError(
+            "Springer response DOI does not match the requested DOI",
+            category="identity_mismatch",
+        )
     meta.sources_consulted.append("springer")
     meta.raw_by_source["springer"] = record
 
@@ -811,24 +854,46 @@ def fetch_springer(doi: str, meta: PaperMetadata) -> None:
     for url_entry in record.get("url") or []:
         if isinstance(url_entry, dict) and url_entry.get("value"):
             meta.urls.setdefault("springer", url_entry["value"])
+            candidate = {
+                "url": str(url_entry["value"]),
+                "content_type": str(url_entry.get("format") or ""),
+                "source": "springer_meta",
+            }
+            if candidate not in meta.fulltext_links:
+                meta.fulltext_links.append(candidate)
 
 
 # ---------------------------------------------------------- Elsevier (keyed) ---
 
 def fetch_elsevier(doi: str, meta: PaperMetadata) -> None:
-    """ScienceDirect record; the same key unlocks full-text XML later."""
+    """Elsevier abstract record, independent of Article Retrieval entitlement."""
     api_key = env.key("ELSEVIER_API_KEY")
     if not api_key:
         return
     headers = {"X-ELS-APIKey": api_key, "Accept": "application/json"}
     if env.has("ELSEVIER_INSTTOKEN"):
         headers["X-ELS-Insttoken"] = env.key("ELSEVIER_INSTTOKEN")
-    payload = http.get_json(f"{ELSEVIER_API}/{doi}", params={"view": "META"}, headers=headers)
-    core = (((payload or {}).get("full-text-retrieval-response")) or {}).get("coredata") or {}
+    payload = http.get_json(
+        f"{ELSEVIER_ABSTRACT_API}/{quote(doi, safe='')}",
+        params={"view": "META_ABS"},
+        headers=headers,
+        required_keys=("abstracts-retrieval-response",),
+        strict=True,
+        allow_404=False,
+    )
+    root = (payload or {}).get("abstracts-retrieval-response") or {}
+    core = root.get("coredata") or {}
     if not core:
         return
     meta.sources_consulted.append("elsevier")
     meta.raw_by_source["elsevier"] = core
+    observed_doi = normalize_doi(core.get("prism:doi") or "")
+    if observed_doi and observed_doi.lower() != doi.lower():
+        raise http.FetchError(
+            "Elsevier response DOI does not match the requested DOI",
+            category="identity_mismatch",
+        )
+    meta.pii = _first_nonempty(meta.pii, core.get("pii") or "")
 
     meta.title = _first_nonempty(meta.title, core.get("dc:title") or "")
     meta.abstract = _first_nonempty(meta.abstract, _strip_jats(core.get("dc:description") or ""))
@@ -841,21 +906,26 @@ def fetch_elsevier(doi: str, meta: PaperMetadata) -> None:
         meta.is_open_access = True
     if core.get("prism:copyright"):
         meta.license = _first_nonempty(meta.license, core["prism:copyright"])
+    for link in core.get("link") or []:
+        if not isinstance(link, dict) or not link.get("@href"):
+            continue
+        url = str(link["@href"])
+        meta.urls.setdefault("elsevier", url)
+        pii = _elsevier_pii_from_url(url)
+        if pii:
+            meta.pii = _first_nonempty(meta.pii, pii)
 
 
 # ------------------------------------------------------------- orchestration ---
 
 # Order matters: Crossref establishes the bibliographic baseline, then each later
 # source only fills gaps. Keyed sources run last so a missing key costs nothing.
-_DOI_PIPELINE = (
-    ("crossref", fetch_crossref),
+_INDEPENDENT_DOI_PIPELINE = (
     ("openalex", fetch_openalex),
     ("semantic_scholar", fetch_semantic_scholar),
     ("unpaywall", fetch_unpaywall),
     ("wos", fetch_wos),
     ("scopus", fetch_scopus),
-    ("springer", fetch_springer),
-    ("elsevier", fetch_elsevier),
 )
 
 
@@ -872,8 +942,21 @@ def collect(ref: PaperRef, *, verbose: bool = False) -> PaperMetadata:
         _run("idconv", lambda: resolve_pubmed_ids(meta), meta, verbose)
 
     if meta.doi:
-        for name, handler in _DOI_PIPELINE:
-            _run(name, lambda h=handler: h(meta.doi, meta), meta, verbose)
+        _run("crossref", lambda: fetch_crossref(meta.doi, meta), meta, verbose)
+        with ThreadPoolExecutor(max_workers=5) as executor:
+            futures = {
+                executor.submit(_fetch_isolated, name, handler, meta.doi): name
+                for name, handler in _INDEPENDENT_DOI_PIPELINE
+            }
+            completed = {}
+            for future in as_completed(futures):
+                completed[futures[future]] = future
+            for name, _handler in _INDEPENDENT_DOI_PIPELINE:
+                _finish_run(name, completed[name], meta, verbose)
+        if _is_elsevier(meta):
+            _run("elsevier", lambda: fetch_elsevier(meta.doi, meta), meta, verbose)
+        if _is_springer(meta):
+            _run("springer", lambda: fetch_springer(meta.doi, meta), meta, verbose)
 
     _run("idconv", lambda: resolve_pubmed_ids(meta), meta, verbose)
     if meta.pmid:
@@ -891,12 +974,106 @@ def _run(name: str, action, meta: PaperMetadata, verbose: bool) -> None:
     try:
         action()
     except http.FetchError as exc:
-        meta.source_errors[name] = http.scrub(str(exc))
+        meta.source_errors[name] = http.scrub(exc.diagnostic())
     except Exception as exc:  # noqa: BLE001 - third-party shapes vary widely
         meta.source_errors[name] = f"{type(exc).__name__}: {http.scrub(str(exc))}"
     if verbose:
         status = meta.source_errors.get(name, "ok")
         print(f"  [{name}] {status}", flush=True)
+
+
+def _finish_run(name: str, future, meta: PaperMetadata, verbose: bool) -> None:
+    try:
+        partial = future.result()
+        _merge_metadata(meta, partial)
+    except http.FetchError as exc:
+        meta.source_errors[name] = http.scrub(exc.diagnostic())
+    except Exception as exc:  # noqa: BLE001 - third-party shapes vary widely
+        meta.source_errors[name] = f"{type(exc).__name__}: {http.scrub(str(exc))}"
+    if verbose:
+        status = meta.source_errors.get(name, "ok")
+        print(f"  [{name}] {status}", flush=True)
+
+
+def _fetch_isolated(name: str, handler, doi: str) -> PaperMetadata:
+    partial = PaperMetadata(doi=doi)
+    handler(doi, partial)
+    return partial
+
+
+def _merge_metadata(target: PaperMetadata, incoming: PaperMetadata) -> None:
+    scalar_fields = (
+        "title",
+        "subtitle",
+        "abstract",
+        "journal",
+        "journal_abbrev",
+        "publisher",
+        "volume",
+        "issue",
+        "pages",
+        "article_number",
+        "year",
+        "published_date",
+        "online_date",
+        "accepted_date",
+        "received_date",
+        "paper_type",
+        "language",
+        "license",
+        "oa_status",
+        "oa_pdf_url",
+        "pmid",
+        "pmcid",
+        "arxiv_id",
+        "pii",
+        "scopus_id",
+        "wos_uid",
+        "tldr",
+    )
+    for field_name in scalar_fields:
+        if not getattr(target, field_name) and getattr(incoming, field_name):
+            setattr(target, field_name, getattr(incoming, field_name))
+    target.is_open_access = target.is_open_access or incoming.is_open_access
+    target.reference_count = target.reference_count or incoming.reference_count
+    if not target.authors and incoming.authors:
+        target.authors = incoming.authors
+    for field_name in ("issn", "keywords", "mesh_terms", "topics", "subjects"):
+        _merge_list(getattr(target, field_name), getattr(incoming, field_name))
+    for field_name in ("funders", "references", "fulltext_links"):
+        destination = getattr(target, field_name)
+        for item in getattr(incoming, field_name):
+            if item not in destination:
+                destination.append(item)
+    for key, value in incoming.citation_counts.items():
+        target.citation_counts.setdefault(key, value)
+    for key, value in incoming.urls.items():
+        target.urls.setdefault(key, value)
+    target.sources_consulted.extend(incoming.sources_consulted)
+    target.raw_by_source.update(incoming.raw_by_source)
+    target.source_errors.update(incoming.source_errors)
+
+
+def _is_elsevier(meta: PaperMetadata) -> bool:
+    publisher = (meta.publisher or "").lower()
+    return meta.doi.lower().startswith("10.1016/") or "elsevier" in publisher
+
+
+def _is_springer(meta: PaperMetadata) -> bool:
+    publisher = (meta.publisher or "").lower()
+    return meta.doi.lower().startswith(("10.1007/", "10.1038/")) or any(
+        marker in publisher for marker in ("springer", "nature", "biomed central")
+    )
+
+
+def _elsevier_pii_from_url(url: str) -> str:
+    path = urlparse(url).path
+    marker = "/pii/"
+    lowered = path.lower()
+    if marker not in lowered:
+        return ""
+    index = lowered.index(marker) + len(marker)
+    return path[index:].split("/", 1)[0].strip()
 
 
 def _finalize(meta: PaperMetadata) -> None:

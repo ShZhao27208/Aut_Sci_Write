@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 import requests
-from config import load_config
+from config import is_valid_pdf_file, load_config
 
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -154,7 +154,7 @@ def download_arxiv(
     safe_id = arxiv_id.replace("/", "_")
     output_path = target_dir / f"arxiv_{safe_id}.pdf"
 
-    if output_path.exists() and output_path.stat().st_size >= MIN_PDF_SIZE:
+    if is_valid_pdf_file(output_path, MIN_PDF_SIZE):
         return {"success": True, "arxiv_id": arxiv_id, "file": str(output_path), "source": "local_cache"}
 
     pdf_url = f"{ARXIV_PDF_BASE}/{arxiv_id}.pdf"

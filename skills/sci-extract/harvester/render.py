@@ -127,6 +127,7 @@ FULLTEXT_WITH_FIGURES = "论文全文已提取（包括图片）"
 FULLTEXT_PDF_FIGURES = "论文全文已提取（图片从 PDF 截出）"
 FULLTEXT_NO_FIGURES = "论文全文已提取（无图片）"
 FULLTEXT_FIGURES_SKIPPED = "论文全文已提取（图片按要求跳过）"
+PARTIAL_PDF = "仅提取到部分 PDF（不是完整全文）"
 NO_FULLTEXT = "论文全文未提取"
 
 
@@ -142,6 +143,8 @@ def extraction_status(
     """
     if doc is None or not doc.has_body():
         return NO_FULLTEXT
+    if doc.schema == "pdf-partial":
+        return PARTIAL_PDF
     method = figure_report.method if figure_report else "none"
     saved = figure_report.count if figure_report else 0
     if method == "skipped":
@@ -177,6 +180,12 @@ def _status_detail(
 ) -> str:
     if status == FULLTEXT_FIGURES_SKIPPED:
         return "本次运行指定了 --skip-figures，未尝试抓图；正文与图注不受影响。"
+    if status == PARTIAL_PDF:
+        reason = next(
+            (error for error in (doc.parse_errors if doc else []) if "incomplete" in error),
+            "PDF page count is shorter than the journal page range",
+        )
+        return f"出版社仅返回预览/部分 PDF：{reason}。以下内容不可视为全文。"
     if status == FULLTEXT_WITH_FIGURES:
         return f"{figure_report.count} 张图片来自出版社原图，分辨率与原文一致。"
     if status == FULLTEXT_PDF_FIGURES:
@@ -524,8 +533,10 @@ def _raw_provenance(
     if meta.sources_consulted:
         out(f"- **Metadata sources:** {', '.join(sorted(meta.sources_consulted))}")
     if fulltext.found:
-        native = "native" if fulltext.is_native_xml else "converted"
-        out(f"- **Full text:** {fulltext.source} ({fulltext.format}, {native} XML)")
+        if fulltext.xml_found:
+            out(f"- **Full text:** {fulltext.source} ({fulltext.format}, native XML)")
+        else:
+            out(f"- **Full text:** {fulltext.source} ({fulltext.format})")
     else:
         out("- **Full text:** not retrieved")
     if figure_report:
@@ -543,8 +554,8 @@ def _raw_provenance(
             out(f"  - {source}: {error}")
     if fulltext.errors:
         out("- **Full text attempts:**")
-        for error in fulltext.errors:
-            out(f"  - {error}")
+        for source, error in sorted(fulltext.errors.items()):
+            out(f"  - {source}: {error}")
     out("")
 
 
@@ -643,10 +654,12 @@ def write_metadata(
     """Write the merged metadata record plus a harvest audit trail."""
     payload = meta.to_dict(include_raw=include_raw)
     payload["harvest"] = {
+        "status": harvest_status(doc, fulltext, figure_report),
         "extraction_status": extraction_status(doc, figure_report),
         "fulltext_source": fulltext.source,
         "fulltext_format": fulltext.format,
         "fulltext_is_native_xml": fulltext.is_native_xml,
+        "pdf_partial": fulltext.pdf_partial,
         "fulltext_attempts": fulltext.attempts,
         "fulltext_errors": fulltext.errors,
         "figure_method": figure_report.method if figure_report else "none",
@@ -669,6 +682,20 @@ def write_metadata(
         encoding="utf-8",
     )
     return path
+
+
+def harvest_status(
+    doc: Document | None,
+    fulltext: FullText,
+    figure_report: FigureReport | None,
+) -> str:
+    if doc is None or not doc.has_body():
+        return "limited"
+    if fulltext.pdf_partial:
+        return "limited"
+    if fulltext.xml_found and not (figure_report and figure_report.failed):
+        return "complete"
+    return "degraded"
 
 
 _RESEARCH_QUESTIONS = (
@@ -716,6 +743,7 @@ def classify_paper_type(meta: PaperMetadata, doc: Document | None) -> str:
     haystack = " ".join(
         [
             (meta.title or "").lower(),
+            (meta.abstract or "").lower(),
             (meta.paper_type or "").lower(),
             " ".join(str(s).lower() for s in meta.subjects),
         ]
@@ -862,6 +890,7 @@ def write_xml(path: Path, fulltext: FullText) -> Path | None:
     publisher XML while carrying none of its content.
     """
     if not fulltext.found or not fulltext.xml:
+        path.unlink(missing_ok=True)
         return None
     path.write_text(fulltext.xml, encoding="utf-8")
     return path
@@ -880,6 +909,8 @@ def render_all(
 ) -> RenderResult:
     """Write every output file for one paper into `directory`."""
     directory.mkdir(parents=True, exist_ok=True)
+    if pdf_path is None:
+        (directory / PDF_NAME).unlink(missing_ok=True)
     result = RenderResult(directory=directory, pdf=pdf_path)
 
     result.raw = write_raw(directory / RAW_NAME, meta, doc, fulltext, figure_report)

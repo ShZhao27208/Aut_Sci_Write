@@ -278,7 +278,7 @@ Each paper lands in its own directory under `./sci_extract_out/` (override with 
 ├── raw.md                # complete capture in English, figures embedded inline
 ├── analysis.md           # YOU write this; see below
 ├── metadata.json         # merged record from every database, plus an audit trail
-├── fulltext.xml          # publisher XML exactly as received
+├── fulltext.xml          # native publisher XML, only when actually retrieved
 ├── figures/              # publication-resolution images
 ├── paper.pdf             # kept for reference
 └── _analysis_prompt.md   # instructions for writing analysis.md
@@ -288,7 +288,14 @@ Each paper lands in its own directory under `./sci_extract_out/` (override with 
 
 Two markdown files per paper is the point of this mode: `raw.md` is the faithful source you read, `analysis.md` is your judgment of it, and keeping them separate means the analysis never quietly rewrites the evidence.
 
-Coverage is honest about its limits. Full text and figures require the paper to be open access; for paywalled papers the harvester still writes complete metadata, the abstract, and the PDF when one is reachable, and `raw.md` states plainly which parts were unavailable. Check the Provenance section at the bottom of `raw.md` before treating a gap as an absence in the paper itself.
+Coverage is honest about its limits. The harvester first verifies native XML from
+PMC, Europe PMC, Crossref links, Elsevier, or Springer. Elsevier uses DOI XML,
+PII XML, then official API PDF; Springer consumes its OA JSON links instead of
+assuming JSON embeds JATS. When native XML is unavailable but a valid PDF can be
+downloaded, PyMuPDF converts the PDF body into `raw.md` and marks the capture
+`degraded` with format `pdf-extracted`. A PDF-derived capture never creates a fake
+`fulltext.xml`. If neither XML nor PDF is available, the result is `limited` and
+contains only verified metadata/abstract plus concrete provider errors.
 
 The three modes are independent: Mode 1 produces a narrative analysis from a paper you already have; Mode 2 produces structured data fields from a local PDF; Mode 3 fetches the paper and prepares it for Mode 1. A common chain is Mode 3 then Mode 1.
 
@@ -296,7 +303,11 @@ The three modes are independent: Mode 1 produces a narrative analysis from a pap
 
 Mode 2 requires `PyMuPDF`, `pdfplumber`, and `numpy`.
 
-Mode 3 requires `requests`, and uses `PyMuPDF` when it needs to crop figures out of a PDF. Database credentials are read from the suite-wide `.env` at `~/.aut_sci_write/.env`; run `python harvest_paper.py --sources` to see what is configured. Crossref, OpenAlex, Semantic Scholar, PubMed, Europe PMC, and arXiv need no key, so the harvester is useful with an empty `.env`. Adding keys for Web of Science, Scopus, Springer, Elsevier, or IEEE widens metadata coverage and, for entitled Elsevier and Springer keys, full text.
+Mode 3 requires `requests`, and uses `PyMuPDF` for PDF-to-text and figure fallback.
+Database credentials are read from the suite-wide `.env` at
+`~/.aut_sci_write/.env`; run `python harvest_paper.py --sources` to see what is
+configured. Crossref establishes identity, independent metadata sources run with
+bounded concurrency, and publisher APIs are called only when routing signals match.
 
 
 

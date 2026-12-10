@@ -27,7 +27,7 @@ python harvest_paper.py --sources
 ├── raw.md              # Full text + inline figures, agent-readable
 ├── analysis.md         # Written by the host agent (not by script)
 ├── metadata.json       # Merged metadata from all databases
-├── fulltext.xml        # Publisher XML as received
+├── fulltext.xml        # Native publisher XML, present only when retrieved
 ├── figures/            # Publication-resolution images
 ├── paper.pdf           # PDF for reference
 └── _analysis_prompt.md # Instructions for writing analysis.md
@@ -37,19 +37,24 @@ python harvest_paper.py --sources
 
 ### Multi-Source Metadata Aggregation
 
-Queries Crossref, OpenAlex, Semantic Scholar, PubMed, Europe PMC, arXiv (no key required), plus Scopus, Web of Science, Springer, Elsevier, IEEE (with API keys).
+Crossref establishes identity first. OpenAlex, Semantic Scholar, Unpaywall,
+Scopus, and Web of Science then run concurrently and merge deterministically.
+Publisher APIs run only when the DOI prefix, publisher, or landing domain matches.
 
 ### Full Text Retrieval
 
-Ordered candidate strategy with automatic fallthrough:
+Verified XML is preferred over PDF-derived text. The waterfall is:
 
-1. Publisher OA URL (Unpaywall)
-2. PMC OA S3 bucket (`pmc-oa-opendata`)
-3. EuropePMC render
-4. arXiv PDF (published version outranks preprint)
-5. Elsevier Article Retrieval API (for `10.1016/...` DOIs, requires `ELSEVIER_INSTTOKEN`)
+1. PMC OA S3 bucket JATS XML
+2. NCBI PMC and Europe PMC JATS XML
+3. Public XML links reported by Crossref
+4. Elsevier DOI XML, then PII XML; or Springer OA record XML
+5. Publisher API PDF, public OA PDF, PMC PDF, then arXiv PDF
 
-Each candidate is tried in order until a valid PDF (`%PDF` magic) is confirmed.
+Every XML payload is checked for content type, DOI identity, parseability, and a
+minimum body size. PDF responses require a `%PDF-` signature and minimum size,
+then PyMuPDF converts their page text into `raw.md`. PDF text is reported as
+`pdf-extracted` and never written as a fabricated `fulltext.xml`.
 
 ### Figure Extraction
 
@@ -70,6 +75,10 @@ Every `raw.md` displays a status badge after the title:
 | 论文全文已提取（图片按要求跳过） | Full text retrieved, figures skipped by `--skip-figures` |
 | 论文全文未提取 | Only metadata/abstract captured |
 
+`metadata.json` also records a machine-readable harvest status: `complete` for
+verified native XML, `degraded` for usable PDF-derived text or missing assets,
+`limited` for metadata/abstract only, and `failed` when identity cannot be resolved.
+
 ### Degraded Capture Handling
 
 When full text is unavailable, `raw.md` provides:
@@ -81,6 +90,9 @@ When full text is unavailable, `raw.md` provides:
 
 ### Resilient HTTP Layer
 
+- Structured failure categories distinguish authentication, entitlement, missing
+  records, rate limits, unsupported representations, invalid content types,
+  malformed JSON/XML, schema drift, and identity mismatch
 - `Retry-After` ceiling (60s): if a server asks for longer, raises immediately instead of burning retries (handles OpenAlex daily credit model)
 - XXE and billion-laughs protection on all XML parsing
 - Path traversal blocking on figure filenames
@@ -135,7 +147,10 @@ ELSEVIER_INSTTOKEN=...    # Required for non-OA article full text
 
 ### Elsevier Full Text Access
 
-The Elsevier Article Retrieval API only serves content hosted by Elsevier (DOIs starting with `10.1016/`). Papers from other publishers (Nature, Wiley, ACS, RSC, etc.) indexed in Scopus return 404 regardless of credentials.
+Elsevier metadata uses the Abstract Retrieval API (`view=META_ABS`) so metadata
+access is not incorrectly tied to full-text entitlement. Full text uses Article
+Retrieval and falls through from DOI XML to PII XML and then the
+official API PDF representation.
 
 To access non-OA Elsevier articles:
 1. Set `ELSEVIER_API_KEY` (same key used for Scopus search)
@@ -144,7 +159,7 @@ To access non-OA Elsevier articles:
 ## Dependencies
 
 - `requests` — HTTP client
-- `PyMuPDF` (fitz) — PDF figure cropping (optional, needed for PDF fallback figures)
+- `PyMuPDF` (fitz) — PDF text conversion and figure extraction for PDF fallback
 - `pdfplumber` — PDF text extraction (optional)
 - `numpy` — Mode 2 confidence scoring (optional)
 

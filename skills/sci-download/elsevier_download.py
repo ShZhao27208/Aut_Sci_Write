@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 import requests
-from config import load_config
+from config import is_valid_pdf_file, load_config, scrub_error
 
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -67,7 +67,7 @@ def download_elsevier(doi: str, output_dir: str | None = None, config: dict[str,
     target_dir.mkdir(parents=True, exist_ok=True)
     output_path = target_dir / f"{_safe_filename(doi)}.pdf"
 
-    if output_path.exists() and output_path.stat().st_size >= MIN_PDF_SIZE:
+    if is_valid_pdf_file(output_path, MIN_PDF_SIZE):
         return {"success": True, "doi": doi, "file": str(output_path), "source": "local_cache"}
 
     url = f"https://api.elsevier.com/content/article/doi/{doi}"
@@ -83,7 +83,7 @@ def download_elsevier(doi: str, output_dir: str | None = None, config: dict[str,
     try:
         resp = session.get(url, headers=headers, timeout=30, allow_redirects=True)
     except requests.RequestException as e:
-        return {"success": False, "doi": doi, "source": "ElsevierAPI", "error": f"Request failed: {e}"}
+        return {"success": False, "doi": doi, "source": "ElsevierAPI", "error": f"Request failed: {scrub_error(e)}"}
 
     if resp.status_code == 401:
         return {"success": False, "doi": doi, "source": "ElsevierAPI", "error": "Invalid API key (401)"}
@@ -134,7 +134,7 @@ def test_api_key(config: dict[str, Any] | None = None) -> dict[str, Any]:
             return {"valid": True, "message": "API key is valid"}
         return {"valid": False, "error": f"HTTP {resp.status_code}"}
     except requests.RequestException as e:
-        return {"valid": False, "error": str(e)}
+        return {"valid": False, "error": scrub_error(e)}
 
 
 def _normalize_doi(identifier: str) -> str:
