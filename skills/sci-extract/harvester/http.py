@@ -7,7 +7,7 @@ never leak into an error message or a saved log.
 from __future__ import annotations
 
 import time
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from typing import Any
 
@@ -304,5 +304,5 @@ def _parse_retry_after(value: str | None) -> int | None:
     except (TypeError, ValueError, IndexError):
         return None
     if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=UTC)
-    return max(0, int((parsed - datetime.now(UTC)).total_seconds()))
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return max(0, int((parsed - datetime.now(timezone.utc)).total_seconds()))
