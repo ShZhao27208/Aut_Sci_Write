@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import shutil
@@ -8,7 +9,7 @@ from pathlib import Path
 
 from .models import Deck, Slide
 
-PACKAGE_ROOT = Path(__file__).resolve().parents[2]
+PACKAGE_ROOT = Path(__file__).resolve().parent
 THEMES_DIR = PACKAGE_ROOT / "themes"
 TEMPLATES_DIR = PACKAGE_ROOT / "templates"
 
@@ -208,7 +209,9 @@ def _prepare_image(image: str, output_dir: Path, assets_prefix: str, source_path
         if candidate.exists():
             image_path = candidate
     if image_path.exists() and assets_prefix:
-        target = output_dir / "assets" / "figures" / image_path.name
+        identity = str(image_path.resolve()).encode("utf-8", errors="surrogatepass")
+        digest = hashlib.sha256(identity).hexdigest()[:10]
+        target = output_dir / "assets" / "figures" / f"{image_path.stem}-{digest}{image_path.suffix}"
         target.parent.mkdir(parents=True, exist_ok=True)
         try:
             if image_path.resolve() != target.resolve():

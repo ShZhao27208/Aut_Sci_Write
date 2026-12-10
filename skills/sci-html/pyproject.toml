@@ -24,5 +24,8 @@ sci-html = "sci_html.cli:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+sci_html = ["themes/*.css", "templates/*"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]

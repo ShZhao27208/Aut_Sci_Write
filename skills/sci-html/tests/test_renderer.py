@@ -68,6 +68,30 @@ class RendererTests(unittest.TestCase):
             self.assertIn('id="deck-prev"', html)
             self.assertIn('id="deck-next"', html)
 
+    def test_same_named_images_from_different_directories_do_not_collide(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            first = root / "first" / "figure.png"
+            second = root / "second" / "figure.png"
+            first.parent.mkdir()
+            second.parent.mkdir()
+            first.write_bytes(b"first")
+            second.write_bytes(b"second")
+            deck = Deck(
+                title="Images",
+                slides=[
+                    Slide(type="figure", title="First", image=str(first)),
+                    Slide(type="figure", title="Second", image=str(second)),
+                ],
+            )
+
+            output = root / "deck"
+            render_deck(deck, output)
+            images = sorted((output / "assets" / "figures").glob("figure-*.png"))
+
+            self.assertEqual(2, len(images))
+            self.assertEqual({b"first", b"second"}, {path.read_bytes() for path in images})
+
 
 if __name__ == "__main__":
     unittest.main()
