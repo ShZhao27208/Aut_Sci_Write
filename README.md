@@ -539,6 +539,16 @@ Aut_Sci_Write/
 
 ---
 
+## Star History
+
+<a href="https://www.star-history.com/?repos=shzhao27208%2Faut_sci_write&type=date&legend=top-left">
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=shzhao27208/aut_sci_write&type=date&theme=dark&legend=top-left" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=shzhao27208/aut_sci_write&type=date&legend=top-left" />
+   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=shzhao27208/aut_sci_write&type=date&legend=top-left" />
+ </picture>
+</a>
+
 ## 📄 License
 
 Aut_Sci_Write is licensed under the [GNU Affero General Public License v3.0 or later](LICENSE). Several skills depend on PyMuPDF (AGPL-3.0), and sci-figure bundles a layout model redistributed from [zotero-figure](https://github.com/MuiseDestiny/zotero-figure) (AGPL-3.0-or-later). See [NOTICE](NOTICE) for contributors and third-party components. Releases up to v1.8.x were published under the MIT License.
